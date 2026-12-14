@@ -1,0 +1,299 @@
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'backend.dart';
+import 'drive_backup.dart';
+import 'explore.dart';
+import 'home.dart';
+import 'mushaf.dart';
+import 'notifications.dart';
+import 'read.dart';
+import 'settings.dart';
+import 'state.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = AppStore();
+  await store.load();
+  // Optional online sync + Drive backup. Both are no-ops when not
+  // configured / not connected; local-first use never depends on them.
+  try {
+    await BackendService.instance.init();
+  } catch (_) {
+    // A misconfigured backend must never block reading.
+  }
+  try {
+    await DriveBackupService.instance.init();
+    await DriveBackupService.instance.maybeAutoBackup(store);
+  } catch (_) {
+    // Drive is optional; local backup files still work.
+  }
+  await ReminderService.instance.init();
+  if (store.remindersEnabled) {
+    await ReminderService.instance.scheduleDaily(store.reminderTime);
+  }
+  runApp(OpenQuranApp(store: store));
+}
+
+class OpenQuranApp extends StatelessWidget {
+  OpenQuranApp({super.key, required this.store}) : api = QuranApi();
+
+  final AppStore store;
+  final QuranApi api;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final seed = const Color(0xFF0B7A5F);
+        return MaterialApp(
+          title: 'OpenQuran Habit',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: seed,
+              brightness: Brightness.light,
+            ),
+            useMaterial3: true,
+          ),
+          darkTheme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: seed,
+              brightness: Brightness.dark,
+            ),
+            useMaterial3: true,
+          ),
+          themeMode: store.darkTheme ? ThemeMode.dark : ThemeMode.light,
+          home: store.onboarded
+              ? AppShell(store: store, api: api)
+              : OnboardingScreen(store: store),
+        );
+      },
+    );
+  }
+}
+
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key, required this.store});
+
+  final AppStore store;
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  int _goal = 10;
+  TimeOfDay _reminder = const TimeOfDay(hour: 7, minute: 0);
+  bool _accepted = false;
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _reminder,
+    );
+    if (picked != null) setState(() => _reminder = picked);
+  }
+
+  Future<void> _start() async {
+    final hhmm =
+        '${_reminder.hour.toString().padLeft(2, '0')}:${_reminder.minute.toString().padLeft(2, '0')}';
+    widget.store.completeOnboarding(goalVerses: _goal, reminder: hhmm);
+    final granted = await ReminderService.instance.requestPermission();
+    if (granted) {
+      widget.store.updateSettings(remindersEnabled: true);
+      await ReminderService.instance.scheduleDaily(hhmm);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const SizedBox(height: 24),
+            const Icon(Icons.menu_book, size: 64),
+            const SizedBox(height: 16),
+            Text(
+              'OpenQuran Habit',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Build a daily Quran habit. Free and open source — '
+              'no ads, no paywall, no tracking, no account.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+            Text(
+              'Your daily goal',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Choose a goal you can keep even on a busy day. '
+              'You can change it any time.',
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              children: [
+                for (final g in [5, 10, 20, 50])
+                  ChoiceChip(
+                    label: Text('$g verses/day'),
+                    selected: _goal == g,
+                    onSelected: (_) => setState(() => _goal = g),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 28),
+            Text(
+              'Daily reminder',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.alarm),
+              title: Text(_reminder.format(context)),
+              subtitle: const Text('A gentle nudge, scheduled on your device'),
+              trailing: OutlinedButton(
+                onPressed: _pickTime,
+                child: const Text('Change'),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Your contract',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '“I will read $_goal verses of the Quran every day, '
+                      'for the sake of Allah, and I will be kind to myself '
+                      'on the days I fall short — then begin again.”',
+                    ),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('I accept this goal'),
+                      value: _accepted,
+                      onChanged: (v) => setState(() => _accepted = v ?? false),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _accepted ? _start : null,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 14),
+                child: Text('Begin reading'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.store, required this.api});
+
+  final AppStore store;
+  final QuranApi api;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final api = widget.api;
+    final pages = <Widget>[
+      HomeScreen(
+        store: store,
+        api: api,
+        goToRead: () => setState(() => _index = 1),
+      ),
+      ReadScreen(store: store, api: api),
+      MushafScreen(store: store),
+      ExploreScreen(store: store),
+      CircleScreen(store: store),
+      SearchScreen(store: store, api: api),
+      BookmarksScreen(store: store, api: api),
+      SettingsScreen(store: store),
+    ];
+    const titles = [
+      'Home',
+      'Read',
+      'Mushaf',
+      'Explore',
+      'Circle',
+      'Search',
+      'Saved',
+      'Settings',
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('OpenQuran Habit · ${titles[_index]}'),
+        actions: [
+          IconButton(
+            tooltip: store.darkTheme ? 'Light theme' : 'Dark theme',
+            icon: Icon(store.darkTheme ? Icons.light_mode : Icons.dark_mode),
+            onPressed: () => store.updateSettings(darkTheme: !store.darkTheme),
+          ),
+        ],
+      ),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (context, _) => IndexedStack(index: _index, children: pages),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            label: 'Read',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.book_outlined),
+            label: 'Mushaf',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.diamond_outlined),
+            label: 'Explore',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            label: 'Circle',
+          ),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+          NavigationDestination(icon: Icon(Icons.star_outline), label: 'Saved'),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            label: 'Settings',
+          ),
+        ],
+      ),
+    );
+  }
+}

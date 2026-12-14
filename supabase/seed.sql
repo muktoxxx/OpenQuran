@@ -1,0 +1,4 @@
+-- No seed data is required: challenges and gems are defined in the app
+-- (lib/explore.dart) and referenced by stable text IDs
+-- (challenge-7, challenge-30, challenge-ramadan, gem-*).
+-- This file exists so `supabase db reset` has an explicit, empty seed step.

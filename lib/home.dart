@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'free_reading.dart';
 import 'read.dart';
 import 'state.dart';
 
@@ -107,13 +110,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Text(
                         store.goalMet
-                            ? 'Goal complete — alhamdulillah'
+                            ? 'Goal complete, alhamdulillah'
                             : 'Keep going, one ayah at a time',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '🔥 ${store.streak}-day streak'
+                        '${store.streak}-day streak'
                         '${store.isPaused ? ' (paused)' : ''} · '
                         'Level: ${level.name}'
                         '${level.nextAt != null ? ' · ${level.nextAt! - store.totalVerses} verses to ${level.nextName}' : ''}',
@@ -169,6 +172,84 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ],
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Free reading',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Read a random surah or ayah, or browse anywhere. '
+                  'Free reading does not change your progress, streak, '
+                  'or regular reading position.',
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        final pick = randomAyah(Random());
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ReaderScreen(
+                              store: store,
+                              api: widget.api,
+                              surah: pick.surah,
+                              initialAyah: pick.ayah,
+                              freeMode: true,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.shuffle),
+                      label: const Text('Random ayah'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ReaderScreen(
+                              store: store,
+                              api: widget.api,
+                              surah: randomSurah(Random()),
+                              freeMode: true,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.menu_book_outlined),
+                      label: const Text('Random surah'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => Scaffold(
+                            appBar: AppBar(
+                              title: const Text('Free reading'),
+                            ),
+                            body: ReadScreen(
+                              store: store,
+                              api: widget.api,
+                              freeMode: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: const Text('Browse surahs'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -342,7 +423,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         OutlinedButton.icon(
                           onPressed: () => Share.share(
-                            '${daily.arabic}\n\n${daily.translation}\n— ${daily.ref}\n\nShared from OpenQuran Habit',
+                            '${daily.arabic}\n\n${daily.translation}\n${daily.ref}\n\nShared from OpenQuran Habit',
                           ),
                           icon: const Icon(Icons.share),
                           label: const Text('Share'),

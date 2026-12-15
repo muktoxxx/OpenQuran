@@ -55,7 +55,7 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _export(BuildContext context) async {
     final json = const JsonEncoder.withIndent('  ').convert(store.exportJson());
-    await Share.share(json, subject: 'OpenQuran Habit — my data');
+    await Share.share(json, subject: 'OpenQuran Habit, my data');
   }
 
   Future<void> _copyExport(BuildContext context) async {
@@ -244,10 +244,10 @@ class SettingsScreen extends StatelessWidget {
                   'Local-first: progress lives on your device. The Arabic '
                   'Quran text is bundled in the app for offline reading: '
                   'Tanzil Project, Uthmani v1.1, verbatim '
-                  '(https://tanzil.net, CC Attribution 3.0) — see '
+                  '(https://tanzil.net, CC Attribution 3.0), see '
                   'VERIFICATION.md in the source repo for the ayah-by-ayah '
                   'verification. The Bengali translation (Rowwad '
-                  'Translation Center v1.1.4, via QuranEnc.com — '
+                  'Translation Center v1.1.4, via QuranEnc.com, '
                   'https://quranenc.com/en/browse/bengali_rwwad) is '
                   'bundled unmodified for offline reading and is the '
                   'default. Other translations/transliteration come '

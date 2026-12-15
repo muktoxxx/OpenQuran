@@ -1,17 +1,27 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'free_reading.dart';
 import 'state.dart';
 
 class ReadScreen extends StatefulWidget {
-  const ReadScreen({super.key, required this.store, required this.api});
+  const ReadScreen({
+    super.key,
+    required this.store,
+    required this.api,
+    this.freeMode = false,
+  });
 
   final AppStore store;
   final QuranApi api;
+
+  /// When true, opening a surah from this list is free reading.
+  final bool freeMode;
 
   @override
   State<ReadScreen> createState() => _ReadScreenState();
@@ -31,6 +41,52 @@ class _ReadScreenState extends State<ReadScreen> {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    final pick = randomAyah(Random());
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ReaderScreen(
+                          store: widget.store,
+                          api: widget.api,
+                          surah: pick.surah,
+                          initialAyah: pick.ayah,
+                          freeMode: true,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.shuffle),
+                  label: const Text('Random ayah'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ReaderScreen(
+                          store: widget.store,
+                          api: widget.api,
+                          surah: randomSurah(Random()),
+                          freeMode: true,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.menu_book_outlined),
+                  label: const Text('Random surah'),
+                ),
+              ),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: TextField(
@@ -87,6 +143,7 @@ class _ReadScreenState extends State<ReadScreen> {
                           store: widget.store,
                           api: widget.api,
                           surah: s.number,
+                          freeMode: widget.freeMode,
                         ),
                       ),
                     ),
@@ -108,12 +165,17 @@ class ReaderScreen extends StatefulWidget {
     required this.api,
     required this.surah,
     this.initialAyah = 1,
+    this.freeMode = false,
   });
 
   final AppStore store;
   final QuranApi api;
   final int surah;
   final int initialAyah;
+
+  /// Free reading: no progress writes (streak, goal, hasanat, last-read,
+  /// reading time) unless the user explicitly taps "Continue from here".
+  final bool freeMode;
 
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
@@ -141,9 +203,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
         _onAyahFinished();
       }
     });
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      widget.store.addReadingSeconds(5);
-    });
+    if (!widget.freeMode) {
+      _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+        widget.store.addReadingSeconds(5);
+      });
+    }
   }
 
   @override
@@ -178,12 +242,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
   void _onAyahFinished() {
     if (_queueIndex < 0 || _queueIndex >= _ayahs.length) return;
     final ayah = _ayahs[_queueIndex];
-    widget.store.toggleAyahRead(
-      global: ayah.global,
-      arabic: ayah.arabic,
-      page: ayah.page,
-      onlyAdd: true,
-    );
+    if (!widget.freeMode) {
+      widget.store.toggleAyahRead(
+        global: ayah.global,
+        arabic: ayah.arabic,
+        page: ayah.page,
+        onlyAdd: true,
+      );
+    }
     if (_repeat) {
       _playAt(_queueIndex);
     } else if (_queueIndex + 1 < _ayahs.length) {
@@ -260,7 +326,24 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ),
         ],
       ),
-      body: FutureBuilder<({SurahMeta meta, List<Ayah> ayahs})>(
+      body: Column(
+        children: [
+          if (widget.freeMode)
+            MaterialBanner(
+              leading: const Icon(Icons.shuffle),
+              content: const Text(
+                'Free reading. This will not change your progress, '
+                'streak, or regular reading position.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Exit'),
+                ),
+              ],
+            ),
+          Expanded(
+            child: FutureBuilder<({SurahMeta meta, List<Ayah> ayahs})>(
         future: _data,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -362,11 +445,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                       store: store,
                                       api: widget.api,
                                       surah: widget.surah - 1,
+                                      freeMode: widget.freeMode,
                                     ),
                                   ),
                                 )
                             : null,
-                        child: const Text('← Previous surah'),
+                        child: const Text('Previous surah'),
                       ),
                       OutlinedButton(
                         onPressed: widget.surah < 114
@@ -376,11 +460,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                       store: store,
                                       api: widget.api,
                                       surah: widget.surah + 1,
+                                      freeMode: widget.freeMode,
                                     ),
                                   ),
                                 )
                             : null,
-                        child: const Text('Next surah →'),
+                        child: const Text('Next surah'),
                       ),
                     ],
                   ),
@@ -497,8 +582,32 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             label: const Text('From here'),
                             onPressed: () => _playAt(i - 1),
                           ),
-                          FilterChip(
-                            label: Text(isRead ? '✓ Read' : 'Mark read'),
+                          if (widget.freeMode)
+                            ActionChip(
+                              avatar: const Icon(Icons.bookmark_add_outlined,
+                                  size: 18),
+                              label: const Text('Continue from here'),
+                              onPressed: () {
+                                FreeReadingSession(store).adopt(
+                                  surah: widget.surah,
+                                  ayah: ayah.numberInSurah,
+                                  name: _meta!.englishName,
+                                );
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute(
+                                    builder: (_) => ReaderScreen(
+                                      store: store,
+                                      api: widget.api,
+                                      surah: widget.surah,
+                                      initialAyah: ayah.numberInSurah,
+                                    ),
+                                  ),
+                                );
+                              },
+                            )
+                          else
+                            FilterChip(
+                              label: Text(isRead ? 'Read' : 'Mark read'),
                             selected: isRead,
                             onSelected: (_) {
                               store.toggleAyahRead(
@@ -516,8 +625,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           FilterChip(
                             label: Text(
                               store.bookmarks.containsKey(ayah.global)
-                                  ? '★ Saved'
-                                  : '☆ Save',
+                                  ? 'Saved'
+                                  : 'Save',
                             ),
                             selected: store.bookmarks.containsKey(ayah.global),
                             onSelected: (_) =>
@@ -542,7 +651,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             label: const Text('Share'),
                             onPressed: () => Share.share(
                               '${ayah.arabic}\n\n${ayah.translation}\n'
-                              '— ${_meta!.englishName} ${widget.surah}:${ayah.numberInSurah}\n\n'
+                              '${_meta!.englishName} ${widget.surah}:${ayah.numberInSurah}\n\n'
                               'Shared from OpenQuran Habit',
                             ),
                           ),
@@ -555,6 +664,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
             },
           );
         },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -678,7 +790,7 @@ class BookmarksScreen extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
-            'Nothing saved yet. Tap ☆ Save on any ayah while reading.',
+            'Nothing saved yet. Tap Save on any ayah while reading.',
           ),
         ),
       );
@@ -705,7 +817,7 @@ class BookmarksScreen extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      '📝 ${store.notes[(b['global'] as num).toInt()]}',
+                      'Note: ${store.notes[(b['global'] as num).toInt()]}',
                     ),
                   ),
               ],

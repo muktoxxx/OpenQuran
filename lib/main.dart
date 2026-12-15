@@ -124,7 +124,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Build a daily Quran habit. Free and open source — '
+              'Build a daily Quran habit. Free and open source, '
               'no ads, no paywall, no tracking, no account.',
               textAlign: TextAlign.center,
             ),
@@ -181,7 +181,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     Text(
                       '“I will read $_goal verses of the Quran every day, '
                       'for the sake of Allah, and I will be kind to myself '
-                      'on the days I fall short — then begin again.”',
+                      'on the days I fall short, then begin again.”',
                     ),
                     const SizedBox(height: 12),
                     CheckboxListTile(

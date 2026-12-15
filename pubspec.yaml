@@ -20,7 +20,7 @@ dependencies:
   # local-first when no backend is configured via --dart-define.
   supabase_flutter: ^2.18.0
   crypto: ^3.0.6
-  file_picker: ^8.1.2
+  file_picker: ^10.3.3
   # Google Drive backup (drive.appdata scope, app folder only).
   google_sign_in: ^6.2.2
   googleapis: ^13.2.0

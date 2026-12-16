@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- OpenQuran mark Q1 Mihrab Book: brass mihrab arch over an ivory open book on deep emerald. Original geometry. -->
+  <rect width="512" height="512" rx="112" fill="#0A4A36"/>
+  <path d="M120.3 409.6 L120.6 248.5 L122.7 211.5 L127.0 184.1 L133.2 161.6 L141.4 142.4 L151.5 126.0 L163.1 112.1 L176.2 100.4 L190.6 90.9 L206.1 83.6 L222.3 78.4 L239.0 75.3 L256.0 74.2 L273.0 75.3 L289.7 78.4 L305.9 83.6 L321.4 90.9 L335.8 100.4 L348.9 112.1 L360.5 126.0 L370.6 142.4 L378.8 161.6 L385.0 184.1 L389.3 211.5 L391.4 248.5 L391.7 409.6 L391.7 409.6" fill="none" stroke="#C6A15B" stroke-width="23.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M256 144.9 L282.6 171.5 L256 198.1 L229.4 171.5 Z" fill="#C6A15B"/>
+  <path d="M161.3 281.2 L256.0 306.6 L256.0 391.0 L161.3 365.7 Z" fill="#F2EAD8"/>
+  <path d="M350.7 281.2 L256.0 306.6 L256.0 391.0 L350.7 365.7 Z" fill="#F2EAD8"/>
+  <path d="M256 306.2 L256 391" stroke="#0A4A36" stroke-width="13.3"/>
+</svg>

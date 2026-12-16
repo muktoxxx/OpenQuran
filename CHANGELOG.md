@@ -2,6 +2,12 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.8] — 2026-12-16 · Google Drive backup status
+
+- The Google Drive section now shows when the last backup and the last
+  restore happened on this device, so it is easy to confirm your data
+  is protected and up to date.
+
 ## [1.0.7] — 2026-12-16 · Maintenance
 
 - Release notes cleanup.

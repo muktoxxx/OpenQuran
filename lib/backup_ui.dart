@@ -245,9 +245,7 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
             for (final b in backups)
               ListTile(
                 leading: Icon(
-                  b.encrypted
-                      ? Icons.lock_outline
-                      : Icons.lock_open_outlined,
+                  b.encrypted ? Icons.lock_outline : Icons.lock_open_outlined,
                 ),
                 title: Text(b.name),
                 subtitle: Text(
@@ -273,12 +271,14 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
     if (chosen == null || !mounted) return;
     final backup = await drive.fetchBackup(chosen.id);
     if (!mounted) return;
-    await showRestoreDialog(
+    final applied = await showRestoreDialog(
       context,
       store,
       backup,
       source: 'Google Drive · ${chosen.name}',
     );
+    // Only an applied restore counts — fetching or cancelling doesn't.
+    if (applied) await drive.markDriveRestoreApplied();
   }
 
   @override
@@ -429,8 +429,7 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
                                 ),
                                 actions: [
                                   FilledButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context),
+                                    onPressed: () => Navigator.pop(context),
                                     child: const Text('OK'),
                                   ),
                                 ],
@@ -486,6 +485,7 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   FilledButton.icon(
                     onPressed: _busy
@@ -511,6 +511,13 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
                               await drive.disconnect();
                             }),
                     child: const Text('Disconnect'),
+                  ),
+                  Text(
+                    driveSyncStatusLabel(
+                      lastBackupAt: drive.lastDriveBackupAt,
+                      lastRestoreAt: drive.lastDriveRestoreAt,
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
               ),

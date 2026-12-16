@@ -49,8 +49,7 @@ void main() {
       expect(backup.summary.notes, 1);
     });
 
-    test('no key yet: backup and restore both explain, upload nothing',
-        () {
+    test('no key yet: backup and restore both explain, upload nothing', () {
       expect(
         () => encodeDriveBackup(samplePayload(), key: null),
         throwsA(
@@ -97,6 +96,47 @@ void main() {
       final legacy = makeBackup(samplePayload()).encode();
       final backup = decodeDriveBackup(legacy, key: null);
       expect(backup.summary.readVerses, 3);
+    });
+  });
+
+  group('backup/restore status timestamps', () {
+    test('formats as HH:mm dd-MM-yy in local time, zero-padded', () {
+      expect(
+        formatDriveSyncTime(DateTime(2026, 12, 16, 21, 45)),
+        '21:45 16-12-26',
+      );
+      expect(
+        formatDriveSyncTime(DateTime(2027, 1, 5, 9, 3)),
+        '09:03 05-01-27',
+      );
+      // A UTC instant is shown in local time, not UTC.
+      final utc = DateTime.utc(2026, 12, 16, 21, 45);
+      expect(formatDriveSyncTime(utc), formatDriveSyncTime(utc.toLocal()));
+    });
+
+    test('null reads never', () {
+      expect(formatDriveSyncTime(null), 'never');
+    });
+
+    test('status label combines last backup and last restore', () {
+      expect(
+        driveSyncStatusLabel(
+          lastBackupAt: DateTime(2026, 12, 16, 21, 45),
+          lastRestoreAt: null,
+        ),
+        'Last backup: 21:45 16-12-26 · Last restore: never',
+      );
+      expect(
+        driveSyncStatusLabel(
+          lastBackupAt: null,
+          lastRestoreAt: DateTime(2026, 12, 16, 22, 5),
+        ),
+        'Last backup: never · Last restore: 22:05 16-12-26',
+      );
+      expect(
+        driveSyncStatusLabel(lastBackupAt: null, lastRestoreAt: null),
+        'Last backup: never · Last restore: never',
+      );
     });
   });
 
@@ -187,8 +227,7 @@ void main() {
         ..['backupReminderDismissedAt'] = '2026-12-16T19:00:00Z';
       expect(drivePayloadFingerprint(bookkeepingOnly), before);
 
-      final changed = Map<String, dynamic>.from(payload)
-        ..['goal'] = 99;
+      final changed = Map<String, dynamic>.from(payload)..['goal'] = 99;
       expect(drivePayloadFingerprint(changed), isNot(before));
     });
 

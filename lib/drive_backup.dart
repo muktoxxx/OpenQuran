@@ -54,6 +54,25 @@ class DriveBackupInfo {
 
 bool isEncryptedDriveBackupName(String name) => name.endsWith('.enc.json');
 
+/// Compact local timestamp for the Drive backup/restore status line,
+/// e.g. `21:45 16-12-26`. Null (never done on this device) reads
+/// `never`. Pure so it is unit-testable.
+String formatDriveSyncTime(DateTime? time) {
+  if (time == null) return 'never';
+  final local = time.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)} '
+      '${two(local.day)}-${two(local.month)}-${two(local.year % 100)}';
+}
+
+/// Status line shown beside Disconnect in the Google Drive section.
+String driveSyncStatusLabel({
+  required DateTime? lastBackupAt,
+  required DateTime? lastRestoreAt,
+}) =>
+    'Last backup: ${formatDriveSyncTime(lastBackupAt)}'
+    ' · Last restore: ${formatDriveSyncTime(lastRestoreAt)}';
+
 String backupFileName(DateTime now) {
   String two(int v) => v.toString().padLeft(2, '0');
   return 'openquran-backup-${now.year}${two(now.month)}${two(now.day)}'
@@ -149,9 +168,8 @@ bool driveAutoBackupDue({
     DriveAutoBackupMode.off => false,
     DriveAutoBackupMode.daily =>
       lastBackupAt == null || now.difference(lastBackupAt).inHours >= 24,
-    DriveAutoBackupMode.onChange =>
-      currentFingerprint != null &&
-          currentFingerprint != lastBackedUpFingerprint,
+    DriveAutoBackupMode.onChange => currentFingerprint != null &&
+        currentFingerprint != lastBackedUpFingerprint,
   };
 }
 
@@ -163,8 +181,7 @@ bool driveAutoBackupDue({
 String describeGoogleSignInError(Object error) {
   final raw = '$error';
   final lower = raw.toLowerCase();
-  const setup =
-      'Google Drive sign-in is not configured for this build yet, so '
+  const setup = 'Google Drive sign-in is not configured for this build yet, so '
       'nothing was uploaded. The developer/self-hoster must create a '
       'Google Cloud project, enable the Drive API, set up the OAuth '
       'consent screen (add yourself as a test user), and register an '
@@ -201,6 +218,7 @@ class DriveBackupService extends ChangeNotifier {
   static const String _modeKey = 'openquran-drive-auto-backup-mode';
   static const String _legacyAutoKey = 'openquran-drive-auto-backup';
   static const String _lastKey = 'openquran-drive-last-backup';
+  static const String _lastRestoreKey = 'openquran-drive-last-restore';
   static const String _fingerprintKey = 'openquran-drive-last-fingerprint';
 
   /// On-change uploads wait for a quiet period, and never run more
@@ -212,6 +230,11 @@ class DriveBackupService extends ChangeNotifier {
   GoogleSignInAccount? _account;
   DriveAutoBackupMode autoMode = DriveAutoBackupMode.off;
   DateTime? lastDriveBackupAt;
+
+  /// When a Drive restore was last actually applied on this device.
+  /// Fetching/previewing a restore point or cancelling does not
+  /// count; only a confirmed merge/replace records this.
+  DateTime? lastDriveRestoreAt;
   String? lastStatus;
   String? _lastFingerprint;
   Timer? _debounce;
@@ -235,6 +258,8 @@ class DriveBackupService extends ChangeNotifier {
       autoMode = DriveAutoBackupMode.daily;
     }
     lastDriveBackupAt = DateTime.tryParse(prefs.getString(_lastKey) ?? '');
+    lastDriveRestoreAt =
+        DateTime.tryParse(prefs.getString(_lastRestoreKey) ?? '');
     _lastFingerprint = prefs.getString(_fingerprintKey);
     if (!isSupportedPlatform) return;
     try {
@@ -321,8 +346,7 @@ class DriveBackupService extends ChangeNotifier {
           ..name = name
           ..parents = ['appDataFolder']
           ..mimeType = 'application/json'
-          ..description =
-              'OpenQuran encrypted backup (ChaCha20-Poly1305, '
+          ..description = 'OpenQuran encrypted backup (ChaCha20-Poly1305, '
               'key id ${backupKeyId(key!)})',
         uploadMedia: drive.Media(
           Stream.value(bytes),
@@ -437,6 +461,19 @@ class DriveBackupService extends ChangeNotifier {
       utf8.decode(bytes),
       key: SiaBackupStore.instance.encryptionKey,
     );
+  }
+
+  /// Record that a Drive restore was applied (merge or replace
+  /// confirmed). Call only after the restore dialog reports the
+  /// restore was applied — never on fetch, preview, or cancel.
+  Future<void> markDriveRestoreApplied({DateTime? now}) async {
+    lastDriveRestoreAt = now ?? DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _lastRestoreKey,
+      lastDriveRestoreAt!.toIso8601String(),
+    );
+    notifyListeners();
   }
 
   Future<void> deleteBackup(String fileId) async {

@@ -6,6 +6,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'bookmarks.dart';
+import 'bookmarks_ui.dart';
 import 'free_reading.dart';
 import 'state.dart';
 
@@ -133,9 +135,31 @@ class _ReadScreenState extends State<ReadScreen> {
                     subtitle: Text(
                       '${s.englishNameTranslation} · ${s.revelationType} · ${s.numberOfAyahs} ayahs',
                     ),
-                    trailing: Text(
-                      s.name,
-                      style: const TextStyle(fontSize: 18),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          s.name,
+                          style: const TextStyle(fontSize: 18),
+                        ),
+                        IconButton(
+                          tooltip: widget.store.isSurahBookmarked(s.number)
+                              ? 'Remove surah bookmark'
+                              : 'Bookmark surah',
+                          icon: Icon(
+                            widget.store.isSurahBookmarked(s.number)
+                                ? Icons.bookmark
+                                : Icons.bookmark_border,
+                          ),
+                          onPressed: () => widget.store.toggleBookmarkItem(
+                            Bookmark.surah(
+                              surah: s.number,
+                              surahName: s.englishName,
+                              arabic: s.name,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
@@ -247,6 +271,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
         global: ayah.global,
         arabic: ayah.arabic,
         page: ayah.page,
+        surah: widget.surah,
+        ayah: ayah.numberInSurah,
         onlyAdd: true,
       );
     }
@@ -344,326 +370,358 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ),
           Expanded(
             child: FutureBuilder<({SurahMeta meta, List<Ayah> ayahs})>(
-        future: _data,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('Could not load that surah.\n${snapshot.error}'),
-              ),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          _meta = snapshot.data!.meta;
-          _ayahs = snapshot.data!.ayahs;
-          if (!_scrolledToInitial && widget.initialAyah > 1) {
-            _scrolledToInitial = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (_scroll.hasClients) {
-                _scroll.jumpTo((widget.initialAyah - 1) * 220.0);
-              }
-            });
-          }
-          return ListView.builder(
-            controller: _scroll,
-            padding: const EdgeInsets.all(16),
-            itemCount: _ayahs.length + 2,
-            itemBuilder: (context, i) {
-              if (i == 0) {
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Text(
-                          _meta!.englishName,
-                          style: Theme.of(context).textTheme.headlineSmall,
+              future: _data,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child:
+                          Text('Could not load that surah.\n${snapshot.error}'),
+                    ),
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                _meta = snapshot.data!.meta;
+                _ayahs = snapshot.data!.ayahs;
+                if (!_scrolledToInitial && widget.initialAyah > 1) {
+                  _scrolledToInitial = true;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (_scroll.hasClients) {
+                      _scroll.jumpTo((widget.initialAyah - 1) * 220.0);
+                    }
+                  });
+                }
+                return ListView.builder(
+                  controller: _scroll,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _ayahs.length + 2,
+                  itemBuilder: (context, i) {
+                    if (i == 0) {
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              Text(
+                                _meta!.englishName,
+                                style:
+                                    Theme.of(context).textTheme.headlineSmall,
+                              ),
+                              Text(_meta!.name,
+                                  style: const TextStyle(fontSize: 28)),
+                              Text(
+                                '${_meta!.englishNameTranslation} · ${_meta!.revelationType} · ${_meta!.numberOfAyahs} ayahs',
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 12,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: () => _playingGlobal == null
+                                        ? _playAt(0)
+                                        : _stop(),
+                                    icon: Icon(
+                                      _playingGlobal == null
+                                          ? Icons.play_arrow
+                                          : Icons.stop,
+                                    ),
+                                    label: Text(
+                                      _playingGlobal == null
+                                          ? 'Listen to surah'
+                                          : 'Stop',
+                                    ),
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text('Font'),
+                                      Slider(
+                                        value: store.fontSize,
+                                        min: 22,
+                                        max: 44,
+                                        onChanged: (v) =>
+                                            store.updateSettings(fontSize: v),
+                                      ),
+                                    ],
+                                  ),
+                                  FilterChip(
+                                    label: const Text('Transliteration'),
+                                    selected: store.showTranslit,
+                                    onSelected: (v) =>
+                                        store.updateSettings(showTranslit: v),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(_meta!.name, style: const TextStyle(fontSize: 28)),
-                        Text(
-                          '${_meta!.englishNameTranslation} · ${_meta!.revelationType} · ${_meta!.numberOfAyahs} ayahs',
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 12,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                      );
+                    }
+                    if (i == _ayahs.length + 1) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            FilledButton.icon(
-                              onPressed: () =>
-                                  _playingGlobal == null ? _playAt(0) : _stop(),
-                              icon: Icon(
-                                _playingGlobal == null
-                                    ? Icons.play_arrow
-                                    : Icons.stop,
-                              ),
-                              label: Text(
-                                _playingGlobal == null
-                                    ? 'Listen to surah'
-                                    : 'Stop',
-                              ),
+                            OutlinedButton(
+                              onPressed: widget.surah > 1
+                                  ? () => Navigator.of(context).pushReplacement(
+                                        MaterialPageRoute(
+                                          builder: (_) => ReaderScreen(
+                                            store: store,
+                                            api: widget.api,
+                                            surah: widget.surah - 1,
+                                            freeMode: widget.freeMode,
+                                          ),
+                                        ),
+                                      )
+                                  : null,
+                              child: const Text('Previous surah'),
                             ),
+                            OutlinedButton(
+                              onPressed: widget.surah < 114
+                                  ? () => Navigator.of(context).pushReplacement(
+                                        MaterialPageRoute(
+                                          builder: (_) => ReaderScreen(
+                                            store: store,
+                                            api: widget.api,
+                                            surah: widget.surah + 1,
+                                            freeMode: widget.freeMode,
+                                          ),
+                                        ),
+                                      )
+                                  : null,
+                              child: const Text('Next surah'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    final ayah = _ayahs[i - 1];
+                    final isRead = store.readAyahs.contains(ayah.global);
+                    final isPlaying = _playingGlobal == ayah.global;
+                    final note = store.notes[ayah.global];
+                    return Card(
+                      color: isPlaying
+                          ? Theme.of(context).colorScheme.secondaryContainer
+                          : null,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                             Row(
-                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Font'),
-                                Slider(
-                                  value: store.fontSize,
-                                  min: 22,
-                                  max: 44,
-                                  onChanged: (v) =>
-                                      store.updateSettings(fontSize: v),
+                                Chip(
+                                  label: Text(
+                                    '${widget.surah}:${ayah.numberInSurah}',
+                                  ),
+                                ),
+                                Text(
+                                  'Juz ${ayah.juz} · Page ${ayah.page}',
+                                  style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ],
                             ),
-                            FilterChip(
-                              label: const Text('Transliteration'),
-                              selected: store.showTranslit,
-                              onSelected: (v) =>
-                                  store.updateSettings(showTranslit: v),
+                            const SizedBox(height: 8),
+                            Text(
+                              ayah.arabic,
+                              textAlign: TextAlign.right,
+                              textDirection: TextDirection.rtl,
+                              style: TextStyle(
+                                  fontSize: store.fontSize, height: 2),
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-              if (i == _ayahs.length + 1) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      OutlinedButton(
-                        onPressed: widget.surah > 1
-                            ? () => Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute(
-                                    builder: (_) => ReaderScreen(
-                                      store: store,
-                                      api: widget.api,
-                                      surah: widget.surah - 1,
-                                      freeMode: widget.freeMode,
-                                    ),
-                                  ),
-                                )
-                            : null,
-                        child: const Text('Previous surah'),
-                      ),
-                      OutlinedButton(
-                        onPressed: widget.surah < 114
-                            ? () => Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute(
-                                    builder: (_) => ReaderScreen(
-                                      store: store,
-                                      api: widget.api,
-                                      surah: widget.surah + 1,
-                                      freeMode: widget.freeMode,
-                                    ),
-                                  ),
-                                )
-                            : null,
-                        child: const Text('Next surah'),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              final ayah = _ayahs[i - 1];
-              final isRead = store.readAyahs.contains(ayah.global);
-              final isPlaying = _playingGlobal == ayah.global;
-              final note = store.notes[ayah.global];
-              return Card(
-                color: isPlaying
-                    ? Theme.of(context).colorScheme.secondaryContainer
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Chip(
-                            label: Text(
-                              '${widget.surah}:${ayah.numberInSurah}',
-                            ),
-                          ),
-                          Text(
-                            'Juz ${ayah.juz} · Page ${ayah.page}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        ayah.arabic,
-                        textAlign: TextAlign.right,
-                        textDirection: TextDirection.rtl,
-                        style: TextStyle(fontSize: store.fontSize, height: 2),
-                      ),
-                      if (store.showTranslit && ayah.translit.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          ayah.translit,
-                          style: const TextStyle(fontStyle: FontStyle.italic),
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      // Bengali (and other scripts) via system font
-                      // fallback: Android ships Noto Sans Bengali, iOS
-                      // ships Bengali support; no bundled font needed.
-                      Text(
-                        ayah.translation,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          height: 1.6,
-                          fontFamilyFallback: [
-                            'Noto Sans Bengali',
-                            'Hind Siliguri',
-                            'Noto Sans',
-                          ],
-                        ),
-                      ),
-                      if (ayah.footnotes.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          ayah.footnotes,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(
-                                fontFamilyFallback: const [
+                            if (store.showTranslit &&
+                                ayah.translit.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                ayah.translit,
+                                style: const TextStyle(
+                                    fontStyle: FontStyle.italic),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            // Bengali (and other scripts) via system font
+                            // fallback: Android ships Noto Sans Bengali, iOS
+                            // ships Bengali support; no bundled font needed.
+                            Text(
+                              ayah.translation,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                height: 1.6,
+                                fontFamilyFallback: [
                                   'Noto Sans Bengali',
                                   'Hind Siliguri',
                                   'Noto Sans',
                                 ],
                               ),
-                        ),
-                      ],
-                      if (note != null) ...[
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(Icons.note_alt_outlined, size: 18),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(note)),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          ActionChip(
-                            avatar: Icon(
-                              isPlaying ? Icons.stop : Icons.play_arrow,
-                              size: 18,
                             ),
-                            label: Text(isPlaying ? 'Stop' : 'Listen'),
-                            onPressed: () =>
-                                isPlaying ? _stop() : _playAt(i - 1),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.playlist_play, size: 18),
-                            label: const Text('From here'),
-                            onPressed: () => _playAt(i - 1),
-                          ),
-                          if (widget.freeMode)
-                            ActionChip(
-                              avatar: const Icon(Icons.bookmark_add_outlined,
-                                  size: 18),
-                              label: const Text('Continue from here'),
-                              onPressed: () {
-                                FreeReadingSession(store).adopt(
-                                  surah: widget.surah,
-                                  ayah: ayah.numberInSurah,
-                                  name: _meta!.englishName,
-                                );
-                                Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute(
-                                    builder: (_) => ReaderScreen(
-                                      store: store,
-                                      api: widget.api,
+                            if (ayah.footnotes.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                ayah.footnotes,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                  fontFamilyFallback: const [
+                                    'Noto Sans Bengali',
+                                    'Hind Siliguri',
+                                    'Noto Sans',
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (note != null) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(Icons.note_alt_outlined,
+                                        size: 18),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(note)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                ActionChip(
+                                  avatar: Icon(
+                                    isPlaying ? Icons.stop : Icons.play_arrow,
+                                    size: 18,
+                                  ),
+                                  label: Text(isPlaying ? 'Stop' : 'Listen'),
+                                  onPressed: () =>
+                                      isPlaying ? _stop() : _playAt(i - 1),
+                                ),
+                                ActionChip(
+                                  avatar:
+                                      const Icon(Icons.playlist_play, size: 18),
+                                  label: const Text('From here'),
+                                  onPressed: () => _playAt(i - 1),
+                                ),
+                                if (widget.freeMode)
+                                  ActionChip(
+                                    avatar: const Icon(
+                                        Icons.bookmark_add_outlined,
+                                        size: 18),
+                                    label: const Text('Continue from here'),
+                                    onPressed: () {
+                                      FreeReadingSession(store).adopt(
+                                        surah: widget.surah,
+                                        ayah: ayah.numberInSurah,
+                                        name: _meta!.englishName,
+                                      );
+                                      Navigator.of(context).pushReplacement(
+                                        MaterialPageRoute(
+                                          builder: (_) => ReaderScreen(
+                                            store: store,
+                                            api: widget.api,
+                                            surah: widget.surah,
+                                            initialAyah: ayah.numberInSurah,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  )
+                                else
+                                  FilterChip(
+                                    label: Text(isRead ? 'Read' : 'Mark read'),
+                                    selected: isRead,
+                                    onSelected: (_) {
+                                      store.toggleAyahRead(
+                                        global: ayah.global,
+                                        arabic: ayah.arabic,
+                                        page: ayah.page,
+                                        surah: widget.surah,
+                                        ayah: ayah.numberInSurah,
+                                      );
+                                      store.setLastRead(
+                                        widget.surah,
+                                        ayah.numberInSurah,
+                                        _meta!.englishName,
+                                      );
+                                    },
+                                  ),
+                                FilterChip(
+                                  label: Text(
+                                    store.isAyahBookmarked(ayah.global)
+                                        ? 'Saved'
+                                        : 'Save',
+                                  ),
+                                  selected: store.isAyahBookmarked(ayah.global),
+                                  onSelected: (_) => store.toggleBookmarkItem(
+                                    Bookmark.ayah(
+                                      global: ayah.global,
                                       surah: widget.surah,
-                                      initialAyah: ayah.numberInSurah,
+                                      ayah: ayah.numberInSurah,
+                                      surahName: _meta!.englishName,
+                                      arabic: ayah.arabic,
+                                      translation: ayah.translation,
+                                      page: ayah.page,
                                     ),
                                   ),
-                                );
-                              },
-                            )
-                          else
-                            FilterChip(
-                              label: Text(isRead ? 'Read' : 'Mark read'),
-                            selected: isRead,
-                            onSelected: (_) {
-                              store.toggleAyahRead(
-                                global: ayah.global,
-                                arabic: ayah.arabic,
-                                page: ayah.page,
-                              );
-                              store.setLastRead(
-                                widget.surah,
-                                ayah.numberInSurah,
-                                _meta!.englishName,
-                              );
-                            },
-                          ),
-                          FilterChip(
-                            label: Text(
-                              store.bookmarks.containsKey(ayah.global)
-                                  ? 'Saved'
-                                  : 'Save',
+                                ),
+                                if (store.isAyahBookmarked(ayah.global))
+                                  ActionChip(
+                                    avatar: const Icon(Icons.folder_outlined,
+                                        size: 18),
+                                    label: const Text('Collection & note'),
+                                    onPressed: () {
+                                      final bookmark = store.bookmarkById(
+                                        ayahBookmarkId(ayah.global),
+                                      );
+                                      if (bookmark != null) {
+                                        showBookmarkEditDialog(
+                                          context,
+                                          store,
+                                          bookmark,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ActionChip(
+                                  avatar: const Icon(Icons.edit_note, size: 18),
+                                  label: Text(
+                                    note == null ? 'Add note' : 'Edit note',
+                                  ),
+                                  onPressed: () => _editNote(ayah),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(Icons.share, size: 18),
+                                  label: const Text('Share'),
+                                  onPressed: () => Share.share(
+                                    '${ayah.arabic}\n\n${ayah.translation}\n'
+                                    '${_meta!.englishName} ${widget.surah}:${ayah.numberInSurah}\n\n'
+                                    'Shared from OpenQuran Habit',
+                                  ),
+                                ),
+                              ],
                             ),
-                            selected: store.bookmarks.containsKey(ayah.global),
-                            onSelected: (_) =>
-                                store.toggleBookmark(ayah.global, {
-                              'global': ayah.global,
-                              'surah': widget.surah,
-                              'surahName': _meta!.englishName,
-                              'ayah': ayah.numberInSurah,
-                              'arabic': ayah.arabic,
-                              'translation': ayah.translation,
-                            }),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.edit_note, size: 18),
-                            label: Text(
-                              note == null ? 'Add note' : 'Edit note',
-                            ),
-                            onPressed: () => _editNote(ayah),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.share, size: 18),
-                            label: const Text('Share'),
-                            onPressed: () => Share.share(
-                              '${ayah.arabic}\n\n${ayah.translation}\n'
-                              '${_meta!.englishName} ${widget.surah}:${ayah.numberInSurah}\n\n'
-                              'Shared from OpenQuran Habit',
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
+                    );
+                  },
+                );
+              },
             ),
           ),
         ],
@@ -772,69 +830,6 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
         ),
       ],
-    );
-  }
-}
-
-class BookmarksScreen extends StatelessWidget {
-  const BookmarksScreen({super.key, required this.store, required this.api});
-
-  final AppStore store;
-  final QuranApi api;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = store.bookmarks.values.toList();
-    if (items.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Nothing saved yet. Tap Save on any ayah while reading.',
-          ),
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: items.length,
-      itemBuilder: (context, i) {
-        final b = items[i];
-        return Card(
-          child: ListTile(
-            title: Text('${b['surahName']} ${b['surah']}:${b['ayah']}'),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${b['arabic']}',
-                  textAlign: TextAlign.right,
-                  textDirection: TextDirection.rtl,
-                  style: TextStyle(fontSize: store.fontSize, height: 1.9),
-                ),
-                Text('${b['translation']}'),
-                if (store.notes[(b['global'] as num).toInt()] != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Note: ${store.notes[(b['global'] as num).toInt()]}',
-                    ),
-                  ),
-              ],
-            ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ReaderScreen(
-                  store: store,
-                  api: api,
-                  surah: (b['surah'] as num).toInt(),
-                  initialAyah: (b['ayah'] as num).toInt(),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

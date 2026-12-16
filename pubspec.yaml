@@ -1,7 +1,7 @@
 name: open_quran_habit
 description: "OpenQuran Habit — free, open-source, local-first habit-building Quran reader. No ads, no paywall, no tracking."
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.5.0
@@ -20,6 +20,9 @@ dependencies:
   # local-first when no backend is configured via --dart-define.
   supabase_flutter: ^2.18.0
   crypto: ^3.0.6
+  # ChaCha20-Poly1305 for client-side encrypted S3/Sia backup
+  # (already a transitive dependency; promoted to direct).
+  pointycastle: ^4.0.0
   file_picker: ^10.3.3
   # Google Drive backup (drive.appdata scope, app folder only).
   google_sign_in: ^6.2.2

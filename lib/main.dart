@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'backup.dart';
+import 'bookmarks_ui.dart';
 import 'backend.dart';
 import 'drive_backup.dart';
 import 'explore.dart';
 import 'home.dart';
 import 'mushaf.dart';
 import 'notifications.dart';
+import 'omni_queue.dart';
+import 'sia_backup.dart';
 import 'read.dart';
 import 'settings.dart';
 import 'state.dart';
@@ -15,6 +19,25 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = AppStore();
   await store.load();
+  // One-way Omni queue (offline-first): regular reading records into
+  // the local queue; free reading never emits activity. Sync is
+  // attempted on start only when the user configured a server+token.
+  try {
+    await OmniService.instance.load();
+    store.activityListener = OmniService.instance.record;
+    if (OmniService.instance.settings.isConfigured &&
+        OmniService.instance.queue.pending.isNotEmpty) {
+      // Fire-and-forget: offline simply keeps the queue.
+      OmniService.instance.syncNow(appVersion: kAppVersion);
+    }
+  } catch (_) {
+    // Omni integration must never block reading.
+  }
+  try {
+    await SiaBackupStore.instance.load();
+  } catch (_) {
+    // Encrypted-backup settings are optional.
+  }
   // Optional online sync + Drive backup. Both are no-ops when not
   // configured / not connected; local-first use never depends on them.
   try {

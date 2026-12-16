@@ -24,6 +24,10 @@ adding the features identified in the clean-room parity analysis
 - **Mushaf** — all 604 printed pages, plain or **Tajweed**, light or dark
   page images, swipe (right-to-left), page slider + jump-to-page,
   mark page read, pinch zoom; viewed pages are cached for offline reading
+- **Bookmarks** — save **ayahs, whole surahs, or mushaf pages**, organise
+  them into **collections** with a **note on each bookmark**, search and
+  filter by collection/type, and jump straight to the ayah/surah/page.
+  Old bookmarks migrate automatically
 - **Search** within your chosen translation; tap a result to open it in
   context
 - **Explore / Gems** — original short reflections written for this app,
@@ -44,6 +48,17 @@ adding the features identified in the clean-room parity analysis
   hidden app folder, or cloud restore points with an account. Restore
   shows a preview, offers Merge (never reduces progress) or Replace,
   and keeps a pre-restore safety snapshot with Undo
+- **Omni-Core integration (one-way, offline-first)** — regular reading
+  (date, minutes, ayahs, pages, surah range) queues on-device for
+  Omni-Core; export/share JSON anytime, or sync to your own Omni server
+  with a scoped token. Free reading is never queued. Payload + sync
+  contract: [docs/OMNI_INTEGRATION.md](docs/OMNI_INTEGRATION.md)
+- **Encrypted backup (Sia / S3)** — client-side ChaCha20-Poly1305
+  encryption with a **per-user private key** (generated on-device, shown
+  once, exportable key file, never sent to the server; restore requires
+  your own key), uploaded to Sia via an S3-compatible gateway (s3d) or
+  any S3 storage. No Dart Sia SDK exists, so the hosted Sia app is not
+  directly usable — see [docs/SIA_S3_BACKUP.md](docs/SIA_S3_BACKUP.md)
 - **Settings** — 19 translations (Bengali bundled offline, default), 5 reciters, theme, font size,
   transliteration, daily reminder time with local notifications,
   export/import all data as JSON (share sheet or clipboard), full reset

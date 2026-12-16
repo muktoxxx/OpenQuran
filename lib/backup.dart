@@ -20,7 +20,7 @@ import 'state.dart';
 /// A backup contains the user's progress, bookmarks and notes. Treat the
 /// file like a diary: anyone with the file can read it.
 const int kBackupSchemaVersion = 1;
-const String kAppVersion = '1.0.0';
+const String kAppVersion = '1.0.3';
 
 class BackupException implements Exception {
   BackupException(this.message);
@@ -165,6 +165,7 @@ void _validatePayloadShape(Map<String, dynamic> p) {
   if (!isMapOrNull(p['byDate']) ||
       !isListOrNull(p['readAyahs']) ||
       !isMapOrNull(p['bookmarks']) ||
+      !isListOrNull(p['bookmarkCollections']) ||
       !isMapOrNull(p['notes']) ||
       !isMapOrNull(p['settings'])) {
     throw BackupException(
@@ -198,6 +199,9 @@ enum RestoreMode { replace, merge }
 /// Merge two export payloads. Rules (documented for users):
 /// - read ayahs, read pages, frozen dates, gem likes: union
 /// - bookmarks, notes: union; the incoming copy wins on conflict
+///   (legacy global-keyed bookmarks migrate on import; if both a
+///   legacy and a new entry exist for one ayah, the new one wins)
+/// - bookmark collections: union
 /// - reading days: per day, the maximum of verses/seconds/hasanat/bonus,
 ///   pages unioned (so restoring never reduces a day's progress)
 /// - local circle: union by name, maximum verses
@@ -318,6 +322,7 @@ Map<String, dynamic> mergePayloads(
   merged['byDate'] = byDate;
   merged['readAyahs'] = unionList('readAyahs');
   merged['bookmarks'] = unionMap('bookmarks');
+  merged['bookmarkCollections'] = unionList('bookmarkCollections');
   merged['notes'] = unionMap('notes');
   merged['lastRead'] = incoming['lastRead'] ?? current['lastRead'];
   merged['circle'] = circleByName.values.toList();

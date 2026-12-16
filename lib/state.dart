@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'bookmarks.dart';
+
 /// Local-first app state + pure habit logic.
 ///
 /// Everything is stored on-device as one JSON document in
@@ -193,6 +195,18 @@ bool badgeUnlocked(
 /// with the goal so bigger goals feel rewarding.
 int bonusForGoal(int goal) => 50 + goal * 2;
 
+/// One regular-reading activity update, emitted by [AppStore] for the
+/// one-way Omni integration (see omni_queue.dart). Free reading never
+/// calls the store methods that emit this, so it never reaches Omni.
+typedef ReadingActivity = void Function({
+  int ayahsDelta,
+  int secondsDelta,
+  List<int> pages,
+  int? global,
+  int? surah,
+  int? ayah,
+});
+
 class AppStore extends ChangeNotifier {
   static const _prefsKey = 'openquran-habit-v2';
 
@@ -200,7 +214,8 @@ class AppStore extends ChangeNotifier {
   int goal = 10;
   Map<String, DayStats> byDate = {};
   Set<int> readAyahs = {};
-  Map<int, Map<String, dynamic>> bookmarks = {};
+  List<Bookmark> bookmarks = [];
+  List<String> bookmarkCollections = [];
   Map<int, String> notes = {};
   Map<String, dynamic>? lastRead; // {surah, ayah, name}
   List<Map<String, dynamic>> circle = []; // {name, verses, weekVerses}
@@ -227,6 +242,10 @@ class AppStore extends ChangeNotifier {
   // Backup bookkeeping (not part of the backup payload itself).
   String? lastBackupAt; // ISO timestamp of last local/cloud backup
   String? backupReminderDismissedAt;
+
+  /// Optional listener for regular-reading activity (Omni queue).
+  /// Set by main(); null in tests and when integration is unused.
+  ReadingActivity? activityListener;
 
   DayStats get today => byDate[dayKey(DateTime.now())] ?? DayStats();
   int get totalVerses => readAyahs.length;
@@ -285,12 +304,13 @@ class AppStore extends ChangeNotifier {
   }
 
   Map<String, dynamic> exportJson() => {
-        'version': 2,
+        'version': 3,
         'onboarded': onboarded,
         'goal': goal,
         'byDate': byDate.map((k, v) => MapEntry(k, v.toJson())),
         'readAyahs': readAyahs.toList(),
-        'bookmarks': bookmarks.map((k, v) => MapEntry('$k', v)),
+        'bookmarks': {for (final b in bookmarks) b.id: b.toJson()},
+        'bookmarkCollections': bookmarkCollections,
         'notes': notes.map((k, v) => MapEntry('$k', v)),
         'lastRead': lastRead,
         'circle': circle,
@@ -329,9 +349,11 @@ class AppStore extends ChangeNotifier {
     readAyahs = ((j['readAyahs'] as List?) ?? const [])
         .map((e) => (e as num).toInt())
         .toSet();
-    bookmarks = ((j['bookmarks'] as Map?) ?? const {}).map(
-      (k, v) => MapEntry(int.parse('$k'), Map<String, dynamic>.from(v as Map)),
-    );
+    bookmarks = parseBookmarks(j['bookmarks'] as Map?);
+    bookmarkCollections = ((j['bookmarkCollections'] as List?) ?? const [])
+        .map((e) => '$e'.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
     notes = ((j['notes'] as Map?) ?? const {}).map(
       (k, v) => MapEntry(int.parse('$k'), '$v'),
     );
@@ -395,6 +417,8 @@ class AppStore extends ChangeNotifier {
     required int global,
     required String arabic,
     int? page,
+    int? surah,
+    int? ayah,
     bool onlyAdd = false,
   }) {
     final day = _todayStats();
@@ -404,6 +428,7 @@ class AppStore extends ChangeNotifier {
       readAyahs.remove(global);
       day.verses = (day.verses - 1).clamp(0, 1 << 30);
       day.hasanat = (day.hasanat - estimate).clamp(0, 1 << 30);
+      activityListener?.call(ayahsDelta: -1);
       _changed();
       return false;
     }
@@ -411,12 +436,20 @@ class AppStore extends ChangeNotifier {
     day.verses += 1;
     day.hasanat += estimate;
     if (page != null && !day.pages.contains(page)) day.pages.add(page);
+    activityListener?.call(
+      ayahsDelta: 1,
+      pages: page == null ? const [] : [page],
+      global: global,
+      surah: surah,
+      ayah: ayah,
+    );
     _changed();
     return true;
   }
 
   void addReadingSeconds(int seconds) {
     _todayStats().seconds += seconds;
+    activityListener?.call(secondsDelta: seconds);
     _changed();
   }
 
@@ -425,11 +458,105 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
+  // --- Bookmarks (ayah / surah / page, collections, notes) ---
+
+  Bookmark? bookmarkById(String id) {
+    for (final b in bookmarks) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  bool isBookmarked(String id) => bookmarkById(id) != null;
+  bool isAyahBookmarked(int global) => isBookmarked(ayahBookmarkId(global));
+  bool isSurahBookmarked(int surah) => isBookmarked(surahBookmarkId(surah));
+  bool isPageBookmarked(int page) => isBookmarked(pageBookmarkId(page));
+
+  List<String> get collections =>
+      allCollections(bookmarkCollections, bookmarks);
+
+  /// Add or replace a bookmark (same id replaces, keeping position
+  /// roughly newest-first).
+  void upsertBookmark(Bookmark bookmark) {
+    bookmarks.removeWhere((b) => b.id == bookmark.id);
+    bookmarks.insert(0, bookmark);
+    final collection = bookmark.collection;
+    if (collection != null && !bookmarkCollections.contains(collection)) {
+      bookmarkCollections.add(collection);
+    }
+    _changed();
+  }
+
+  void removeBookmark(String id) {
+    bookmarks.removeWhere((b) => b.id == id);
+    _changed();
+  }
+
+  /// Toggle a bookmark. Returns true if it is now bookmarked.
+  bool toggleBookmarkItem(Bookmark bookmark) {
+    if (isBookmarked(bookmark.id)) {
+      removeBookmark(bookmark.id);
+      return false;
+    }
+    upsertBookmark(bookmark);
+    return true;
+  }
+
+  /// Legacy ayah-bookmark toggle (pre-collections API), kept so older
+  /// call sites/data keep working.
   void toggleBookmark(int global, Map<String, dynamic> data) {
-    if (bookmarks.containsKey(global)) {
-      bookmarks.remove(global);
-    } else {
-      bookmarks[global] = data;
+    toggleBookmarkItem(
+      Bookmark.fromJson({...data, 'global': global}),
+    );
+  }
+
+  void updateBookmark(
+    String id, {
+    String? collection,
+    bool clearCollection = false,
+    String? note,
+  }) {
+    final existing = bookmarkById(id);
+    if (existing == null) return;
+    upsertBookmark(
+      existing.copyWith(
+        collection: collection,
+        clearCollection: clearCollection,
+        note: note,
+      ),
+    );
+  }
+
+  /// Create a collection. Returns the trimmed name, or null if empty
+  /// or already present.
+  String? createCollection(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || collections.contains(trimmed)) return null;
+    bookmarkCollections.add(trimmed);
+    _changed();
+    return trimmed;
+  }
+
+  void renameCollection(String from, String to) {
+    final trimmed = to.trim();
+    if (trimmed.isEmpty || from == trimmed) return;
+    bookmarkCollections = [
+      for (final c in bookmarkCollections) c == from ? trimmed : c,
+    ];
+    if (!bookmarkCollections.contains(trimmed)) {
+      bookmarkCollections.add(trimmed);
+    }
+    for (final b in bookmarks) {
+      if (b.collection == from) b.collection = trimmed;
+    }
+    _changed();
+  }
+
+  /// Delete a collection; its bookmarks are kept, unfiled.
+  void deleteCollection(String name) {
+    bookmarkCollections.remove(name);
+    for (final b in bookmarks) {
+      if (b.collection == name) b.collection = null;
     }
     _changed();
   }
@@ -554,6 +681,7 @@ class AppStore extends ChangeNotifier {
       readPages.add(page);
       final day = _todayStats();
       if (!day.pages.contains(page)) day.pages.add(page);
+      activityListener?.call(pages: [page]);
     }
     _changed();
   }
@@ -641,7 +769,8 @@ class AppStore extends ChangeNotifier {
     goal = 10;
     byDate = {};
     readAyahs = {};
-    bookmarks = {};
+    bookmarks = [];
+    bookmarkCollections = [];
     notes = {};
     lastRead = null;
     circle = [];

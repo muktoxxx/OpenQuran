@@ -7,6 +7,10 @@ import 'package:share_plus/share_plus.dart';
 import 'backup.dart';
 import 'backup_ui.dart';
 import 'notifications.dart';
+import 'omni_queue.dart';
+import 'omni_ui.dart';
+import 'sia_backup.dart';
+import 'sia_ui.dart';
 import 'state.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -129,7 +133,10 @@ class SettingsScreen extends StatelessWidget {
         title: const Text('Reset everything?'),
         content: const Text(
           'This deletes all local progress, bookmarks, notes, circle and '
-          'settings on this device. Export first if you want a backup.',
+          'settings on this device, plus the Omni queue/token and the '
+          'encrypted-backup storage settings and private key saved here. '
+          'Encrypted backups will then need your exported key file to '
+          'restore. Export first if you want a backup.',
         ),
         actions: [
           TextButton(
@@ -145,6 +152,8 @@ class SettingsScreen extends StatelessWidget {
     );
     if (ok == true) {
       await ReminderService.instance.cancel();
+      await OmniService.instance.wipe();
+      await SiaBackupStore.instance.wipe();
       await store.resetAll();
     }
   }
@@ -290,6 +299,10 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         BackupRestoreSection(store: store),
+        const SizedBox(height: 12),
+        SiaBackupSection(store: store),
+        const SizedBox(height: 12),
+        const OmniSection(),
         const SizedBox(height: 12),
         AccountSection(store: store),
         const SizedBox(height: 12),

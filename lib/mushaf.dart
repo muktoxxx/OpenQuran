@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import 'bookmarks.dart';
+import 'bookmarks_ui.dart';
 import 'state.dart';
 
 /// Printed-mushaf page viewer (604 pages).
@@ -118,6 +120,25 @@ class _MushafScreenState extends State<MushafScreen> {
                 selected: isRead,
                 onSelected: (_) => store.togglePageRead(page),
               ),
+              FilterChip(
+                label: Text(
+                  store.isPageBookmarked(page) ? 'Page saved' : 'Bookmark page',
+                ),
+                selected: store.isPageBookmarked(page),
+                onSelected: (_) =>
+                    store.toggleBookmarkItem(Bookmark.page(page: page)),
+              ),
+              if (store.isPageBookmarked(page))
+                ActionChip(
+                  avatar: const Icon(Icons.folder_outlined, size: 18),
+                  label: const Text('Collection & note'),
+                  onPressed: () {
+                    final bookmark = store.bookmarkById(pageBookmarkId(page));
+                    if (bookmark != null) {
+                      showBookmarkEditDialog(context, store, bookmark);
+                    }
+                  },
+                ),
             ],
           ),
         ),

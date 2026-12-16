@@ -38,11 +38,32 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release signing from environment (GitHub Actions secrets -> env, see
+    // .github/workflows/build-apk.yml). The workflow decodes
+    // OPENQURAN_KEYSTORE_BASE64 to a file and exports OPENQURAN_KEYSTORE_FILE
+    // plus OPENQURAN_KEYSTORE_PASSWORD / OPENQURAN_KEY_ALIAS /
+    // OPENQURAN_KEY_PASSWORD. Without them (local dev, forks, PRs) the
+    // release build falls back to debug signing so it still runs.
+    // Never commit a keystore or passwords.
+    signingConfigs {
+        create("release") {
+            val ks = System.getenv("OPENQURAN_KEYSTORE_FILE")
+            if (!ks.isNullOrBlank()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("OPENQURAN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("OPENQURAN_KEY_ALIAS")
+                keyPassword = System.getenv("OPENQURAN_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("OPENQURAN_KEYSTORE_FILE").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

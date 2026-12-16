@@ -20,7 +20,7 @@ import 'state.dart';
 /// A backup contains the user's progress, bookmarks and notes. Treat the
 /// file like a diary: anyone with the file can read it.
 const int kBackupSchemaVersion = 1;
-const String kAppVersion = '1.0.3';
+const String kAppVersion = '1.0.4';
 
 class BackupException implements Exception {
   BackupException(this.message);

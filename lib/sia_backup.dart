@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -522,7 +523,7 @@ class S3BackupClient {
 
 /// Device storage for S3 settings + the user's private backup key.
 /// Kept out of AppStore.exportJson so neither ever enters a backup.
-class SiaBackupStore {
+class SiaBackupStore extends ChangeNotifier {
   SiaBackupStore._();
   static final SiaBackupStore instance = SiaBackupStore._();
 
@@ -555,12 +556,14 @@ class SiaBackupStore {
       }
     }
     _loaded = true;
+    notifyListeners();
   }
 
   Future<void> saveSettings(S3Settings value) async {
     settings = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_settingsKey, jsonEncode(value.toJson()));
+    notifyListeners();
   }
 
   Future<void> saveEncryptionKey(Uint8List? key) async {
@@ -571,6 +574,7 @@ class SiaBackupStore {
     } else {
       await prefs.setString(_keyKey, base64Encode(key));
     }
+    notifyListeners();
   }
 
   /// Remove settings, secret and encryption key from this device.
@@ -582,5 +586,6 @@ class SiaBackupStore {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_settingsKey);
     await prefs.remove(_keyKey);
+    notifyListeners();
   }
 }

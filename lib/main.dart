@@ -47,6 +47,11 @@ Future<void> main() async {
   }
   try {
     await DriveBackupService.instance.init();
+    // On-change auto-backup: debounced inside the service, and a
+    // no-op unless the user connected Drive and chose that mode.
+    store.addListener(
+      () => DriveBackupService.instance.onStoreChanged(store),
+    );
     await DriveBackupService.instance.maybeAutoBackup(store);
   } catch (_) {
     // Drive is optional; local backup files still work.

@@ -44,8 +44,9 @@ adding the features identified in the clean-room parity analysis
   cloud backups. No account is ever required to read
 - **Backup & restore** — one versioned, checksummed JSON backup format
   everywhere: export/import a file (save it to Google Drive, OneDrive,
-  Dropbox, iCloud Files, Nextcloud…), **Google Drive** backup to the
-  hidden app folder, or cloud restore points with an account. Restore
+  Dropbox, iCloud Files, Nextcloud…), **encrypted Google Drive**
+  backup to the hidden app folder (same per-user key as below), or
+  cloud restore points with an account. Restore
   shows a preview, offers Merge (never reduces progress) or Replace,
   and keeps a pre-restore safety snapshot with Undo
 - **Omni-Core integration (one-way, offline-first)** — regular reading
@@ -164,11 +165,15 @@ Settings → **Backup & restore** covers every route:
   file from them (Android SAF / iOS Files). Native Dropbox/OneDrive
   SDKs are roadmap items — they would need a Dropbox app key /
   Microsoft app registration from whoever publishes the build.
-- **Google Drive (in-app)** — connect in Settings; backups go to the
-  hidden `appDataFolder` with the least-privilege `drive.appdata`
-  scope, so the app can only see its own backup files, never your
-  other Drive files. Optional auto-backup on app start when the last
-  Drive backup is over 24 hours old. Your backups stay in your Drive.
+- **Google Drive (in-app, encrypted)** — connect in Settings;
+  backups are encrypted on-device with your per-user private key
+  (same key as the Sia/S3 backup) before upload to the hidden
+  `appDataFolder` with the least-privilege `drive.appdata` scope,
+  so the app can only see its own backup files and Drive only sees
+  ciphertext. Restore needs your key file; old unencrypted Drive
+  backups still restore. Automatic backup can be Off, Daily (on
+  app start when the last backup is over a day old) or On change
+  (debounced after data changes). Your backups stay in your Drive.
 - **Cloud account backup** — restore points stored with your optional
   Supabase account (newest 10 kept).
 
@@ -181,22 +186,14 @@ backends freely.
 
 ### Google Drive setup (developer / self-hoster)
 
-Live Drive sign-in needs your own Google Cloud OAuth setup — it is not
-bundled, and no secrets belong in this repo:
-
-1. Create a Google Cloud project; enable the **Drive API**.
-2. Configure the OAuth consent screen; add the scope
-   `https://www.googleapis.com/auth/drive.appdata`.
-3. Create OAuth clients: **Android** (package `app.openquran.open_quran_habit`
-   — check `android/app/build.gradle` — plus your signing SHA-1 for
-   debug and release), **iOS** (your bundle ID), and a **Web** client
-   if you also enable Google sign-in in Supabase.
-4. For public release, Google requires OAuth verification for
-   sensitive scopes; `drive.appdata` is the narrowest Drive scope, but
-   still plan for the consent-screen review. Test users can use it
-   before verification.
-5. iOS also needs the reversed client ID URL scheme in `Info.plist`
-   (see the `google_sign_in` package docs).
+Live Drive sign-in needs your own Google Cloud OAuth setup — it is
+not bundled, and no secrets belong in this repo. Until it is done,
+Connect in the app fails with a setup message and nothing is
+uploaded. Exact steps (project, Drive API, consent screen + test
+users, Android OAuth client for package
+`app.openquran.open_quran_habit` with the debug SHA-1 first and the
+release SHA-1 later, how to get each SHA-1, and why CI debug APKs
+cannot sign in): **[docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md)**.
 
 ## Roadmap
 

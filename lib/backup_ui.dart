@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'backend.dart';
 import 'backup.dart';
 import 'drive_backup.dart';
+import 'sia_backup.dart';
 import 'state.dart';
 
 /// Shared restore flow: preview summary, Replace vs Merge choice,
@@ -110,6 +111,21 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
   void initState() {
     super.initState();
     _refreshSnapshot();
+    // Rebuild when Drive connection/mode or the encryption key
+    // changes (the key is managed in the section below).
+    drive.addListener(_refresh);
+    SiaBackupStore.instance.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    drive.removeListener(_refresh);
+    SiaBackupStore.instance.removeListener(_refresh);
+    super.dispose();
   }
 
   Future<void> _refreshSnapshot() async {
@@ -228,10 +244,16 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
             ),
             for (final b in backups)
               ListTile(
-                leading: const Icon(Icons.folder_outlined),
+                leading: Icon(
+                  b.encrypted
+                      ? Icons.lock_outline
+                      : Icons.lock_open_outlined,
+                ),
                 title: Text(b.name),
                 subtitle: Text(
-                  '${dayKey(b.modifiedAt)} · ${_sizeLabel(b.sizeBytes)}',
+                  '${b.encrypted ? 'Encrypted' : 'Old unencrypted backup'}'
+                  ' · ${dayKey(b.modifiedAt)}'
+                  ' · ${_sizeLabel(b.sizeBytes)}',
                 ),
                 trailing: IconButton(
                   tooltip: 'Delete restore point',
@@ -342,10 +364,28 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
             ),
             const Divider(height: 32),
             Text(
-              'Google Drive',
+              'Google Drive (encrypted)',
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 6),
+            const Text(
+              'Backups are encrypted on this device with your own '
+              'private key (the same key as Encrypted backup below) '
+              'before upload to your Drive app folder. The app can '
+              'only see its own backup files, and Drive only ever '
+              'sees ciphertext. Restore needs your key file.',
+            ),
+            const SizedBox(height: 6),
+            Text(
+              SiaBackupStore.instance.encryptionKey == null
+                  ? 'Private key: none yet — generate or import one in '
+                      'Encrypted backup (Sia / S3) below before backing '
+                      'up to or restoring from Drive.'
+                  : 'Private key on this device: id '
+                      '${backupKeyId(SiaBackupStore.instance.encryptionKey!)}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
             if (!drive.isSupportedPlatform)
               const Text(
                 'In the Android/iOS app you can connect Google Drive '
@@ -354,18 +394,47 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
               )
             else if (!drive.isConnected) ...[
               const Text(
-                'Back up to your own Google Drive app folder. '
-                'The app can only see its own backup files.',
+                'Connect your Google account to back up to your own '
+                'Drive. Sign-in needs the developer Google Cloud '
+                'OAuth setup (docs/GOOGLE_DRIVE_SETUP.md); until that '
+                'is done for this build, Connect will fail with a '
+                'setup message and nothing is uploaded.',
               ),
+              if (drive.lastStatus != null) ...[
+                const SizedBox(height: 6),
+                Text(drive.lastStatus!),
+              ],
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _busy
                     ? null
                     : () => _run(() async {
-                          final ok = await drive.connect();
-                          if (context.mounted && ok) {
-                            _showSnack(
-                              'Connected as ${drive.accountEmail}',
+                          try {
+                            final ok = await drive.connect();
+                            if (context.mounted && ok) {
+                              _showSnack(
+                                'Connected as ${drive.accountEmail}',
+                              );
+                            }
+                          } on StateError catch (e) {
+                            if (!context.mounted) return;
+                            await showDialog<void>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text(
+                                  'Google Drive not connected',
+                                ),
+                                content: SingleChildScrollView(
+                                  child: Text(e.message),
+                                ),
+                                actions: [
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context),
+                                    child: const Text('OK'),
+                                  ),
+                                ],
+                              ),
                             );
                           }
                         }),
@@ -375,15 +444,45 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
             ] else ...[
               Text('Connected as ${drive.accountEmail}'),
               if (drive.lastStatus != null) Text(drive.lastStatus!),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Automatic Drive backup'),
-                subtitle: const Text(
-                  'On app start, if the last Drive backup is over a day old',
-                ),
-                value: drive.autoBackup,
-                onChanged: (v) => drive.setAutoBackup(v),
+              const SizedBox(height: 8),
+              Text(
+                'Automatic Drive backup',
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
+              SegmentedButton<DriveAutoBackupMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: DriveAutoBackupMode.off,
+                    label: Text('Off'),
+                  ),
+                  ButtonSegment(
+                    value: DriveAutoBackupMode.daily,
+                    label: Text('Daily'),
+                  ),
+                  ButtonSegment(
+                    value: DriveAutoBackupMode.onChange,
+                    label: Text('On change'),
+                  ),
+                ],
+                selected: {drive.autoMode},
+                onSelectionChanged: (selection) =>
+                    drive.setAutoMode(selection.single, store: store),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                switch (drive.autoMode) {
+                  DriveAutoBackupMode.off =>
+                    'Only when you tap Back up to Drive now.',
+                  DriveAutoBackupMode.daily =>
+                    'On app start, if the last Drive backup is over '
+                        'a day old.',
+                  DriveAutoBackupMode.onChange =>
+                    'After your data changes and settles (debounced, '
+                        'at most every 10 minutes).',
+                },
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -393,7 +492,9 @@ class _BackupRestoreSectionState extends State<BackupRestoreSection> {
                         ? null
                         : () => _run(() async {
                               await drive.backupNow(store);
-                              _showSnack('Backed up to Google Drive.');
+                              _showSnack(
+                                'Encrypted backup uploaded to Google Drive.',
+                              );
                             }),
                     icon: const Icon(Icons.cloud_upload_outlined),
                     label: const Text('Back up to Drive now'),

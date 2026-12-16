@@ -2,6 +2,11 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.9] — 2026-12-16 · In-app updates
+
+- Settings now checks for new versions and can download and install an
+  update inside the app, with progress shown while it downloads.
+
 ## [1.0.8] — 2026-12-16 · Google Drive backup status
 
 - The Google Drive section now shows when the last backup and the last

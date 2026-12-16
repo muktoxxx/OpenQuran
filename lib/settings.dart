@@ -12,6 +12,7 @@ import 'omni_ui.dart';
 import 'sia_backup.dart';
 import 'sia_ui.dart';
 import 'state.dart';
+import 'updater.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store});
@@ -297,6 +298,8 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        const UpdateSection(),
         const SizedBox(height: 12),
         BackupRestoreSection(store: store),
         const SizedBox(height: 12),

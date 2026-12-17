@@ -59,6 +59,16 @@ android {
 
     buildTypes {
         release {
+            // Flutter enables R8 shrinking for release builds. The keep
+            // rules in proguard-rules.pro are required for scheduled
+            // notifications to survive a reboot/app update; without them
+            // the boot receiver crashes in release builds. (The Flutter
+            // plugin also picks the file up automatically; naming it here
+            // keeps the requirement visible.)
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (!System.getenv("OPENQURAN_KEYSTORE_FILE").isNullOrBlank()) {
                 signingConfigs.getByName("release")
             } else {

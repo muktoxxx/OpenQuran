@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The daily reminder uses @mipmap/ic_launcher as its notification icon,
+     referenced by name at runtime. Keep it (and the round variant) from
+     being removed by the release resource shrinker. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@mipmap/ic_launcher,@mipmap/ic_launcher_round" />

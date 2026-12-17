@@ -1,7 +1,7 @@
 name: open_quran_habit
 description: "OpenQuran Habit — free, open-source, local-first habit-building Quran reader. No ads, no paywall, no tracking."
 publish_to: 'none'
-version: 1.0.10+11
+version: 1.0.11+12
 
 environment:
   sdk: ^3.5.0

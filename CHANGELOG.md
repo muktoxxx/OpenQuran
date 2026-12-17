@@ -2,6 +2,12 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.11] — 2026-12-17 · Reminder reliability
+
+- Fixed a crash that could occur after restarting the device or updating
+  the app when a daily reading reminder was scheduled. Reminders now
+  restore reliably after a restart, with no need to set them up again.
+
 ## [1.0.10] — 2026-12-17 · Design polish
 
 - A calmer, more consistent design across the app, built around the

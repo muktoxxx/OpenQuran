@@ -358,8 +358,8 @@ class _HomeScreenState extends State<HomeScreen> {
             _StatCard(value: '${store.allPages.length}', label: 'pages'),
           ],
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Text(
             'Hasanat is a motivational estimate (10 per Arabic letter). '
             'Allah knows best; it is not a guarantee.',

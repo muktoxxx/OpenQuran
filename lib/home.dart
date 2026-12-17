@@ -7,6 +7,7 @@ import 'api.dart';
 import 'free_reading.dart';
 import 'read.dart';
 import 'state.dart';
+import 'theme.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -51,8 +52,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final store = widget.store;
     final level = levelFor(store.totalVerses);
     final today = store.today;
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return ContentColumn(
+      child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
         Text(
           'Assalamu alaikum',
@@ -66,8 +68,14 @@ class _HomeScreenState extends State<HomeScreen> {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
+        // One focal point per screen (antislop liveliness): today's
+        // goal on deep emerald, brass progress ring, Continue action.
         Card(
+          color: OqColors.emerald,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(OqRadius.card),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Row(
@@ -81,9 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       CircularProgressIndicator(
                         value: store.goalProgress,
                         strokeWidth: 10,
-                        backgroundColor: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest,
+                        color: OqColors.brass,
+                        backgroundColor: Colors.white24,
                       ),
                       Center(
                         child: Column(
@@ -91,11 +98,17 @@ class _HomeScreenState extends State<HomeScreen> {
                           children: [
                             Text(
                               '${(store.goalProgress * 100).round()}%',
-                              style: Theme.of(context).textTheme.titleLarge,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(color: Colors.white),
                             ),
                             Text(
                               '${today.verses}/${store.goal} verses',
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: Colors.white70),
                             ),
                           ],
                         ),
@@ -112,10 +125,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         store.goalMet
                             ? 'Goal complete, alhamdulillah'
                             : 'Keep going, one ayah at a time',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(color: Colors.white),
                       ),
                       const SizedBox(height: 6),
                       Text(
+                        style: const TextStyle(color: Colors.white70),
                         '${store.streak}-day streak'
                         '${store.isPaused ? ' (paused)' : ''} · '
                         'Level: ${level.name}'
@@ -136,22 +153,36 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 10),
                       if (store.lastRead != null)
                         FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: OqColors.brass,
+                            foregroundColor: OqColors.emeraldDeep,
+                          ),
                           onPressed: () => _openReader(
                             (store.lastRead!['surah'] as num).toInt(),
                             (store.lastRead!['ayah'] as num).toInt(),
                           ),
                           child: Text(
                             'Continue: ${store.lastRead!['name']} ${store.lastRead!['surah']}:${store.lastRead!['ayah']}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         )
                       else
                         FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: OqColors.brass,
+                            foregroundColor: OqColors.emeraldDeep,
+                          ),
                           onPressed: () => _openReader(1, 1),
                           child: const Text('Start with Al-Faatiha'),
                         ),
                       if (store.goalMet && !store.bonusClaimedToday) ...[
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white54),
+                          ),
                           onPressed: () {
                             final amount = store.claimBonus();
                             if (amount > 0 && context.mounted) {
@@ -177,7 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -255,7 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -332,7 +363,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Text(
             'Hasanat is a motivational estimate (10 per Arabic letter). '
             'Allah knows best; it is not a guarantee.',
-            style: TextStyle(fontSize: 12),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
         Card(
@@ -355,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           children: [
                             Text(
                               '${d.verses}',
-                              style: const TextStyle(fontSize: 11),
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(height: 4),
                             Container(
@@ -363,7 +394,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                   8 + (d.verses.clamp(0, 30) * 2).toDouble(),
                               width: 22,
                               decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary,
+                                color: d.verses >= store.goal && d.verses > 0
+                                    ? OqColors.brass
+                                    : Theme.of(context).colorScheme.primary,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                             ),
@@ -382,11 +415,51 @@ class _HomeScreenState extends State<HomeScreen> {
         FutureBuilder<dynamic>(
           future: _daily,
           builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Verse of the day',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'It could not load. Your bundled reading still '
+                        'works offline in the Read tab.',
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () => setState(
+                          () => _daily = widget.api
+                              .fetchDailyVerse(widget.store.translation),
+                        ),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Try again'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             if (!snapshot.hasData) {
               return const Card(
                 child: Padding(
                   padding: EdgeInsets.all(20),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                      SizedBox(width: 14),
+                      Text('Loading verse of the day…'),
+                    ],
+                  ),
                 ),
               );
             }
@@ -436,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           },
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -475,6 +548,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -499,7 +573,7 @@ class _StatCard extends StatelessWidget {
             Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'bookmarks.dart';
 import 'bookmarks_ui.dart';
 import 'state.dart';
+import 'theme.dart';
 
 /// Printed-mushaf page viewer (604 pages).
 ///
@@ -92,7 +93,9 @@ class _MushafScreenState extends State<MushafScreen> {
     final store = widget.store;
     final page = store.mushafPage;
     final isRead = store.readPages.contains(page);
-    return Column(
+    return ContentColumn(
+      maxWidth: OqSpace.readerMaxWidth,
+      child: Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -218,6 +221,7 @@ class _MushafScreenState extends State<MushafScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }

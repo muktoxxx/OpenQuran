@@ -2,6 +2,20 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.10] — 2026-12-17 · Design polish
+
+- A calmer, more consistent design across the app, built around the
+  Mihrab Book identity: deep emerald, brass, and warm ivory in both
+  light and dark themes.
+- The translation is larger and easier to read, and the reading text
+  size setting now scales Arabic and translation together.
+- Each ayah card keeps Listen, Mark read, and Save in reach, with
+  notes, sharing, and collections in one menu.
+- Tablet screens use a proper side navigation and reading column
+  instead of a stretched phone layout.
+- Loading, empty, and error screens now explain what happened and
+  what to do next, including a retry for the verse of the day.
+
 ## [1.0.9] — 2026-12-16 · In-app updates
 
 - Settings now checks for new versions and can download and install an

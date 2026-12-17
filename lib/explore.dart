@@ -3,6 +3,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'backend.dart';
 import 'state.dart';
+import 'theme.dart';
 
 /// Original short reflections written for OpenQuran Habit.
 /// Verse references are given so readers can open the full passage;
@@ -73,8 +74,9 @@ class ExploreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return ContentColumn(
+      child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
         Text('Explore', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 4),
@@ -119,6 +121,7 @@ class ExploreScreen extends StatelessWidget {
           ramadan: true,
         ),
       ],
+      ),
     );
   }
 }
@@ -455,8 +458,9 @@ class _CircleScreenState extends State<CircleScreen> {
           (a['weekVerses'] as num?)?.toInt() ?? 0,
         ),
       );
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return ContentColumn(
+      child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
         Text(
           'Reading circle',
@@ -572,6 +576,7 @@ class _CircleScreenState extends State<CircleScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }

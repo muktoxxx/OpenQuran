@@ -14,6 +14,7 @@ import 'sia_backup.dart';
 import 'read.dart';
 import 'settings.dart';
 import 'state.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,24 +75,11 @@ class OpenQuranApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final seed = const Color(0xFF0B7A5F);
         return MaterialApp(
           title: 'OpenQuran Habit',
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: seed,
-              brightness: Brightness.light,
-            ),
-            useMaterial3: true,
-          ),
-          darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: seed,
-              brightness: Brightness.dark,
-            ),
-            useMaterial3: true,
-          ),
+          theme: oqTheme(Brightness.light),
+          darkTheme: oqTheme(Brightness.dark),
           themeMode: store.darkTheme ? ThemeMode.dark : ThemeMode.light,
           home: store.onboarded
               ? AppShell(store: store, api: api)
@@ -139,11 +127,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: ListView(
+        child: ContentColumn(
+          maxWidth: 560,
+          child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
             const SizedBox(height: 24),
-            const Icon(Icons.menu_book, size: 64),
+            const Center(child: MihrabMark(size: 72)),
             const SizedBox(height: 16),
             Text(
               'OpenQuran Habit',
@@ -231,6 +221,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -278,50 +269,104 @@ class _AppShellState extends State<AppShell> {
       'Saved',
       'Settings',
     ];
+    // One destination set, two designed shells: bottom bar on phone,
+    // navigation rail on tablet widths (antislop-layoutmobile: the
+    // middle band is a real state, not a stretched phone). Selected
+    // state is shape (filled icon) plus label, never color alone.
+    const destinations = <({IconData icon, IconData selected, String label})>[
+      (icon: Icons.home_outlined, selected: Icons.home, label: 'Home'),
+      (
+        icon: Icons.menu_book_outlined,
+        selected: Icons.menu_book,
+        label: 'Read',
+      ),
+      (icon: Icons.book_outlined, selected: Icons.book, label: 'Mushaf'),
+      (
+        icon: Icons.diamond_outlined,
+        selected: Icons.diamond,
+        label: 'Explore',
+      ),
+      (icon: Icons.groups_outlined, selected: Icons.groups, label: 'Circle'),
+      (icon: Icons.search, selected: Icons.search, label: 'Search'),
+      (
+        icon: Icons.bookmark_border,
+        selected: Icons.bookmark,
+        label: 'Saved',
+      ),
+      (
+        icon: Icons.settings_outlined,
+        selected: Icons.settings,
+        label: 'Settings',
+      ),
+    ];
+    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final body = AnimatedBuilder(
+      animation: store,
+      builder: (context, _) => IndexedStack(index: _index, children: pages),
+    );
     return Scaffold(
       appBar: AppBar(
-        title: Text('OpenQuran Habit · ${titles[_index]}'),
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            const MihrabMark(size: 32),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(
+                titles[_index],
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: store.darkTheme ? 'Light theme' : 'Dark theme',
-            icon: Icon(store.darkTheme ? Icons.light_mode : Icons.dark_mode),
+            icon: Icon(
+              store.darkTheme
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
             onPressed: () => store.updateSettings(darkTheme: !store.darkTheme),
           ),
+          const SizedBox(width: 4),
         ],
       ),
-      body: AnimatedBuilder(
-        animation: store,
-        builder: (context, _) => IndexedStack(index: _index, children: pages),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            label: 'Read',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.book_outlined),
-            label: 'Mushaf',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.diamond_outlined),
-            label: 'Explore',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            label: 'Circle',
-          ),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
-          NavigationDestination(icon: Icon(Icons.star_outline), label: 'Saved'),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            label: 'Settings',
-          ),
-        ],
-      ),
+      body: wide
+          ? Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() => _index = i),
+                  destinations: [
+                    for (final d in destinations)
+                      NavigationRailDestination(
+                        icon: Icon(d.icon),
+                        selectedIcon: Icon(d.selected),
+                        label: Text(d.label),
+                      ),
+                  ],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: body),
+              ],
+            )
+          : body,
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: [
+                for (final d in destinations)
+                  NavigationDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selected),
+                    label: d.label,
+                    tooltip: d.label,
+                  ),
+              ],
+            ),
     );
   }
 }

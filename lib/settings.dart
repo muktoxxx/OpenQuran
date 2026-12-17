@@ -12,6 +12,7 @@ import 'omni_ui.dart';
 import 'sia_backup.dart';
 import 'sia_ui.dart';
 import 'state.dart';
+import 'theme.dart';
 import 'updater.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -161,11 +162,21 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return ContentColumn(
+      child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
         Text('Settings', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 16),
+        const SizedBox(height: 4),
+        Text(
+          'Reading, reminders, backup, and updates.',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text('Reading', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -213,7 +224,7 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: (v) => store.updateSettings(showTranslit: v),
                 ),
                 ListTile(
-                  title: const Text('Arabic font size'),
+                  title: const Text('Reading text size (Arabic + translation)'),
                   subtitle: Slider(
                     value: store.fontSize,
                     min: 22,
@@ -238,7 +249,9 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 20),
+        Text('Data and backup', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -320,6 +333,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

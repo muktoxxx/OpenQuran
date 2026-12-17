@@ -10,6 +10,7 @@ import 'bookmarks.dart';
 import 'bookmarks_ui.dart';
 import 'free_reading.dart';
 import 'state.dart';
+import 'theme.dart';
 
 class ReadScreen extends StatefulWidget {
   const ReadScreen({
@@ -41,7 +42,8 @@ class _ReadScreenState extends State<ReadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return ContentColumn(
+      child: Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -105,17 +107,19 @@ class _ReadScreenState extends State<ReadScreen> {
             future: _surahs,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'Could not load surahs. Check your connection.\n${snapshot.error}',
-                    ),
-                  ),
+                return _StateMessage(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Surahs could not load',
+                  body: 'Check your connection, then try again. '
+                      'Bundled Arabic and Bengali reading works offline '
+                      'once a surah is open.',
+                  actionLabel: 'Try again',
+                  onAction: () =>
+                      setState(() => _surahs = widget.api.fetchSurahs()),
                 );
               }
               if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
+                return const _LoadingMessage('Loading surahs…');
               }
               final list = snapshot.data!
                   .where(
@@ -125,12 +129,36 @@ class _ReadScreenState extends State<ReadScreen> {
                             .contains(_query),
                   )
                   .toList();
-              return ListView.builder(
+              if (list.isEmpty) {
+                return _StateMessage(
+                  icon: Icons.search_off_outlined,
+                  title: 'No surah matches “$_query”',
+                  body: 'Try a name like Al-Kahf, a meaning like The Cave, '
+                      'or a number from 1 to 114.',
+                  actionLabel: 'Clear search',
+                  onAction: () => setState(() => _query = ''),
+                );
+              }
+              return ListView.separated(
+                padding: const EdgeInsets.only(bottom: 16),
+                separatorBuilder: (_, __) => const Divider(
+                  indent: 72,
+                  endIndent: 16,
+                ),
                 itemCount: list.length,
                 itemBuilder: (context, i) {
                   final s = list[i];
                   return ListTile(
-                    leading: CircleAvatar(child: Text('${s.number}')),
+                    leading: CircleAvatar(
+                    backgroundColor:
+                        Theme.of(context).colorScheme.primaryContainer,
+                    foregroundColor:
+                        Theme.of(context).colorScheme.onPrimaryContainer,
+                    child: Text(
+                      '${s.number}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
                     title: Text(s.englishName),
                     subtitle: Text(
                       '${s.englishNameTranslation} · ${s.revelationType} · ${s.numberOfAyahs} ayahs',
@@ -178,6 +206,7 @@ class _ReadScreenState extends State<ReadScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -373,16 +402,19 @@ class _ReaderScreenState extends State<ReaderScreen> {
               future: _data,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child:
-                          Text('Could not load that surah.\n${snapshot.error}'),
+                  return _StateMessage(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'This surah could not load',
+                    body: 'Check your connection, then try again.',
+                    actionLabel: 'Try again',
+                    onAction: () => setState(
+                      () => _data = widget.api
+                          .fetchSurah(widget.surah, widget.store.translation),
                     ),
                   );
                 }
                 if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const _LoadingMessage('Loading surah…');
                 }
                 _meta = snapshot.data!.meta;
                 _ayahs = snapshot.data!.ayahs;
@@ -394,9 +426,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     }
                   });
                 }
-                return ListView.builder(
+                return ContentColumn(
+                  maxWidth: OqSpace.readerMaxWidth,
+                  child: ListView.builder(
                   controller: _scroll,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   itemCount: _ayahs.length + 2,
                   itemBuilder: (context, i) {
                     if (i == 0) {
@@ -541,20 +575,33 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               const SizedBox(height: 6),
                               Text(
                                 ayah.translit,
-                                style: const TextStyle(
-                                    fontStyle: FontStyle.italic),
+                                style: TextStyle(
+                                  fontStyle: FontStyle.italic,
+                                  fontSize: 15,
+                                  height: 1.55,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
                               ),
                             ],
                             const SizedBox(height: 6),
                             // Bengali (and other scripts) via system font
                             // fallback: Android ships Noto Sans Bengali, iOS
                             // ships Bengali support; no bundled font needed.
+                            // Bengali-first readability: the translation
+                            // is the primary reading layer for readers
+                            // who cannot read Arabic, so it scales with
+                            // the reading-size slider and is never the
+                            // smallest text on the card.
                             Text(
                               ayah.translation,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                height: 1.6,
-                                fontFamilyFallback: [
+                              style: TextStyle(
+                                fontSize:
+                                    (store.fontSize * 0.58).clamp(17, 23),
+                                height: 1.75,
+                                fontWeight: FontWeight.w500,
+                                fontFamilyFallback: const [
                                   'Noto Sans Bengali',
                                   'Hind Siliguri',
                                   'Noto Sans',
@@ -567,8 +614,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 ayah.footnotes,
                                 style: Theme.of(context)
                                     .textTheme
-                                    .bodySmall
+                                    .bodyMedium
                                     ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                   fontFamilyFallback: const [
                                     'Noto Sans Bengali',
                                     'Hind Siliguri',
@@ -598,9 +648,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
+                            const SizedBox(height: 14),
+                            // Primary actions stay visible; secondary
+                            // actions move to one overflow menu so the
+                            // ayah text, not seven chips, is the card.
+                            Row(
                               children: [
                                 ActionChip(
                                   avatar: Icon(
@@ -611,12 +663,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   onPressed: () =>
                                       isPlaying ? _stop() : _playAt(i - 1),
                                 ),
-                                ActionChip(
-                                  avatar:
-                                      const Icon(Icons.playlist_play, size: 18),
-                                  label: const Text('From here'),
-                                  onPressed: () => _playAt(i - 1),
-                                ),
+                                const SizedBox(width: 8),
                                 if (widget.freeMode)
                                   ActionChip(
                                     avatar: const Icon(
@@ -660,6 +707,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                       );
                                     },
                                   ),
+                                const SizedBox(width: 8),
                                 FilterChip(
                                   label: Text(
                                     store.isAyahBookmarked(ayah.global)
@@ -679,39 +727,71 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     ),
                                   ),
                                 ),
-                                if (store.isAyahBookmarked(ayah.global))
-                                  ActionChip(
-                                    avatar: const Icon(Icons.folder_outlined,
-                                        size: 18),
-                                    label: const Text('Collection & note'),
-                                    onPressed: () {
-                                      final bookmark = store.bookmarkById(
-                                        ayahBookmarkId(ayah.global),
-                                      );
-                                      if (bookmark != null) {
-                                        showBookmarkEditDialog(
-                                          context,
-                                          store,
-                                          bookmark,
+                                const Spacer(),
+                                PopupMenuButton<String>(
+                                  tooltip: 'More actions for this ayah',
+                                  icon: const Icon(Icons.more_horiz),
+                                  onSelected: (choice) {
+                                    switch (choice) {
+                                      case 'fromHere':
+                                        _playAt(i - 1);
+                                      case 'collection':
+                                        final bookmark = store.bookmarkById(
+                                          ayahBookmarkId(ayah.global),
                                         );
-                                      }
-                                    },
-                                  ),
-                                ActionChip(
-                                  avatar: const Icon(Icons.edit_note, size: 18),
-                                  label: Text(
-                                    note == null ? 'Add note' : 'Edit note',
-                                  ),
-                                  onPressed: () => _editNote(ayah),
-                                ),
-                                ActionChip(
-                                  avatar: const Icon(Icons.share, size: 18),
-                                  label: const Text('Share'),
-                                  onPressed: () => Share.share(
-                                    '${ayah.arabic}\n\n${ayah.translation}\n'
-                                    '${_meta!.englishName} ${widget.surah}:${ayah.numberInSurah}\n\n'
-                                    'Shared from OpenQuran Habit',
-                                  ),
+                                        if (bookmark != null) {
+                                          showBookmarkEditDialog(
+                                            context,
+                                            store,
+                                            bookmark,
+                                          );
+                                        }
+                                      case 'note':
+                                        _editNote(ayah);
+                                      case 'share':
+                                        Share.share(
+                                          '${ayah.arabic}\n\n${ayah.translation}\n'
+                                          '${_meta!.englishName} ${widget.surah}:${ayah.numberInSurah}\n\n'
+                                          'Shared from OpenQuran Habit',
+                                        );
+                                    }
+                                  },
+                                  itemBuilder: (_) => [
+                                    const PopupMenuItem(
+                                      value: 'fromHere',
+                                      child: ListTile(
+                                        leading: Icon(Icons.playlist_play),
+                                        title: Text('Listen from here'),
+                                      ),
+                                    ),
+                                    if (store.isAyahBookmarked(ayah.global))
+                                      const PopupMenuItem(
+                                        value: 'collection',
+                                        child: ListTile(
+                                          leading:
+                                              Icon(Icons.folder_outlined),
+                                          title: Text('Collection & note'),
+                                        ),
+                                      ),
+                                    PopupMenuItem(
+                                      value: 'note',
+                                      child: ListTile(
+                                        leading: const Icon(Icons.edit_note),
+                                        title: Text(
+                                          note == null
+                                              ? 'Add note'
+                                              : 'Edit note',
+                                        ),
+                                      ),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'share',
+                                      child: ListTile(
+                                        leading: Icon(Icons.share_outlined),
+                                        title: Text('Share ayah'),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -720,10 +800,91 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       ),
                     );
                   },
+                  ),
                 );
               },
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Empty and error states that name the cause and the next action
+/// (antislop R-27), shared by Read, reader, and Search.
+class _StateMessage extends StatelessWidget {
+  const _StateMessage({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 40,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(body, textAlign: TextAlign.center),
+              if (actionLabel != null && onAction != null) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: onAction,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(actionLabel!),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadingMessage extends StatelessWidget {
+  const _LoadingMessage(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+          const SizedBox(width: 14),
+          Text(label),
         ],
       ),
     );
@@ -762,7 +923,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return ContentColumn(
+      child: Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -787,22 +949,34 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(padding: const EdgeInsets.all(16), child: Text(_message!)),
         Expanded(
           child: _results == null
-              ? const Center(
-                  child: Text('Search within your chosen translation.'),
+              ? const _StateMessage(
+                  icon: Icons.search,
+                  title: 'Search the translation',
+                  body: 'Try a word like mercy, patience, or light. '
+                      'Results open at the exact ayah.',
                 )
               : FutureBuilder<List<SearchHit>>(
                   future: _results,
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
-                      return Center(
-                        child: Text('Search failed.\n${snapshot.error}'),
+                      return _StateMessage(
+                        icon: Icons.cloud_off_outlined,
+                        title: 'Search could not run',
+                        body: 'Check your connection, then search again.',
+                        actionLabel: 'Try again',
+                        onAction: _search,
                       );
                     }
                     if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
+                      return const _LoadingMessage('Searching…');
                     }
                     if (snapshot.data!.isEmpty) {
-                      return const Center(child: Text('No matches found.'));
+                      return const _StateMessage(
+                        icon: Icons.search_off_outlined,
+                        title: 'No matches found',
+                        body: 'Try a shorter word, or check the spelling '
+                            'in your chosen translation.',
+                      );
                     }
                     return ListView.builder(
                       itemCount: snapshot.data!.length,
@@ -830,6 +1004,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
         ),
       ],
+      ),
     );
   }
 }

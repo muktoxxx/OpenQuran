@@ -5,6 +5,7 @@ import 'bookmarks.dart';
 import 'mushaf.dart';
 import 'read.dart';
 import 'state.dart';
+import 'theme.dart';
 
 /// Edit a bookmark's collection + note. Shared by the list screen and
 /// the reader. Returns true if saved.
@@ -300,7 +301,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           unfiledOnly: _collectionFilter == '',
           type: _typeFilter,
         );
-        return Column(
+        return ContentColumn(
+          child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -378,25 +380,20 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             const SizedBox(height: 8),
             Expanded(
               child: store.bookmarks.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Nothing saved yet. Tap Save on any ayah, '
-                          'bookmark a surah from the Read list, or '
-                          'bookmark a mushaf page.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+                  ? const _SavedEmpty(
+                      icon: Icons.bookmark_border,
+                      title: 'Nothing saved yet',
+                      body: 'Tap Save on any ayah, bookmark a surah from '
+                          'the Read list, or bookmark a mushaf page. '
+                          'Saved items appear here with collections '
+                          'and notes.',
                     )
                   : items.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text(
-                              'No bookmarks match that search/filter.',
-                            ),
-                          ),
+                      ? const _SavedEmpty(
+                          icon: Icons.search_off_outlined,
+                          title: 'No saved items match',
+                          body: 'Try a different search word, or clear '
+                              'the collection and type filters above.',
                         )
                       : ListView.builder(
                           padding: const EdgeInsets.all(16),
@@ -405,6 +402,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         ),
             ),
           ],
+          ),
         );
       },
     );
@@ -483,6 +481,48 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           ],
         ),
         onTap: () => jumpToBookmark(context, store, widget.api, b),
+      ),
+    );
+  }
+}
+
+class _SavedEmpty extends StatelessWidget {
+  const _SavedEmpty({
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 40,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(body, textAlign: TextAlign.center),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'omni_queue.dart';
 import 'omni_ui.dart';
 import 'sia_backup.dart';
 import 'sia_ui.dart';
+import 'starting_point.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'updater.dart';
@@ -213,6 +214,21 @@ class SettingsScreen extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.bookmark_outline),
+                  title: const Text('Regular reading starting point'),
+                  subtitle: Text(
+                    store.lastRead == null
+                        ? 'Not set yet. Pick where regular reading '
+                            'continues from.'
+                        : 'Continue: ${store.lastRead!['name']} '
+                            '${store.lastRead!['surah']}:'
+                            '${store.lastRead!['ayah']}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showStartingPointDialog(context, store),
+                ),
                 SwitchListTile(
                   title: const Text('Dark theme'),
                   value: store.darkTheme,

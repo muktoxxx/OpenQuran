@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'api.dart';
 import 'free_reading.dart';
 import 'read.dart';
+import 'starting_point.dart';
 import 'state.dart';
 import 'theme.dart';
 
@@ -176,6 +177,16 @@ class _HomeScreenState extends State<HomeScreen> {
                           onPressed: () => _openReader(1, 1),
                           child: const Text('Start with Al-Faatiha'),
                         ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                        ),
+                        onPressed: () =>
+                            showStartingPointDialog(context, store),
+                        child: const Text(
+                          'Set my starting point',
+                        ),
+                      ),
                       if (store.goalMet && !store.bonusClaimedToday) ...[
                         const SizedBox(height: 8),
                         OutlinedButton.icon(

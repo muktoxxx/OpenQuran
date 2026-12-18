@@ -2,6 +2,16 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.12] — 2026-12-18 · Reading position
+
+- Regular reading now saves your place automatically as you scroll,
+  when you leave the reader, and when the app is backgrounded.
+  Continue reopens at that ayah, and ayahs you read past count
+  toward your progress. Free reading still changes nothing.
+- New "Set my starting point" on Home, in Read, and in Settings:
+  pick the surah and ayah you reached in another app and continue
+  from there, optionally counting the ayahs before it as read.
+
 ## [1.0.11] — 2026-12-17 · Reminder reliability
 
 - Fixed a crash that could occur after restarting the device or updating

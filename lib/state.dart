@@ -454,8 +454,77 @@ class AppStore extends ChangeNotifier {
   }
 
   void setLastRead(int surah, int ayah, String name) {
+    if (lastRead?['surah'] == surah &&
+        lastRead?['ayah'] == ayah &&
+        lastRead?['name'] == name) {
+      return;
+    }
     lastRead = {'surah': surah, 'ayah': ayah, 'name': name};
     _changed();
+  }
+
+  /// Record normal-reading progress in one save: ayahs the reader has
+  /// scrolled past (or listened to) count as read, and [ayah] becomes
+  /// the position Continue resumes from. Called on scroll (debounced),
+  /// when the app is backgrounded, and when the reader is closed, so
+  /// leaving mid-surah never loses the place. Free reading never
+  /// calls this.
+  void recordReadingProgress({
+    required int surah,
+    required int ayah,
+    required String name,
+    List<({int global, String arabic, int page})> passedAyahs = const [],
+  }) {
+    final day = _todayStats();
+    var added = 0;
+    final newPages = <int>[];
+    for (final a in passedAyahs) {
+      if (!readAyahs.add(a.global)) continue;
+      added++;
+      day.verses += 1;
+      day.hasanat += hasanatEstimate(a.arabic);
+      if (a.page > 0 && !day.pages.contains(a.page)) {
+        day.pages.add(a.page);
+        newPages.add(a.page);
+      }
+    }
+    final moved = lastRead?['surah'] != surah ||
+        lastRead?['ayah'] != ayah ||
+        lastRead?['name'] != name;
+    if (added == 0 && !moved) return;
+    lastRead = {'surah': surah, 'ayah': ayah, 'name': name};
+    if (added > 0) {
+      activityListener?.call(
+        ayahsDelta: added,
+        pages: newPages,
+        surah: surah,
+        ayah: ayah,
+      );
+    }
+    _changed();
+  }
+
+  /// Set where regular reading continues from, e.g. progress made in
+  /// another app. With [countPreviousAsRead], every ayah before this
+  /// point counts toward total progress, but not toward today's goal,
+  /// streak, or hasanat, since it was not read here today. Returns how
+  /// many ayahs were newly counted.
+  int setStartingPoint({
+    required int surah,
+    required int ayah,
+    required String name,
+    required int globalAyah,
+    bool countPreviousAsRead = true,
+  }) {
+    var added = 0;
+    if (countPreviousAsRead) {
+      for (var g = 1; g < globalAyah; g++) {
+        if (readAyahs.add(g)) added++;
+      }
+    }
+    lastRead = {'surah': surah, 'ayah': ayah, 'name': name};
+    _changed();
+    return added;
   }
 
   // --- Bookmarks (ayah / surah / page, collections, notes) ---

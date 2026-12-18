@@ -9,6 +9,7 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'bookmarks_ui.dart';
 import 'free_reading.dart';
+import 'starting_point.dart';
 import 'state.dart';
 import 'theme.dart';
 
@@ -45,6 +46,74 @@ class _ReadScreenState extends State<ReadScreen> {
     return ContentColumn(
       child: Column(
       children: [
+        if (!widget.freeMode)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Regular reading',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.store.lastRead == null
+                                ? 'Your place is saved automatically as '
+                                    'you read. Already partway through '
+                                    'in another app? Set your starting '
+                                    'point.'
+                                : 'Continue: ${widget.store.lastRead!['name']} '
+                                    '${widget.store.lastRead!['surah']}:'
+                                    '${widget.store.lastRead!['ayah']}',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (widget.store.lastRead != null)
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ReaderScreen(
+                                  store: widget.store,
+                                  api: widget.api,
+                                  surah: (widget.store.lastRead!['surah']
+                                          as num)
+                                      .toInt(),
+                                  initialAyah:
+                                      (widget.store.lastRead!['ayah'] as num)
+                                          .toInt(),
+                                ),
+                              ),
+                            ),
+                            child: const Text('Continue'),
+                          ),
+                        TextButton(
+                          onPressed: () => showStartingPointDialog(
+                            context,
+                            widget.store,
+                          ),
+                          child: const Text('Set starting point'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: Row(
@@ -234,22 +303,38 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends State<ReaderScreen> {
+class _ReaderScreenState extends State<ReaderScreen>
+    with WidgetsBindingObserver {
   late Future<({SurahMeta meta, List<Ayah> ayahs})> _data;
   final AudioPlayer _player = AudioPlayer();
   final ScrollController _scroll = ScrollController();
   StreamSubscription<PlayerState>? _playerSub;
   Timer? _timer;
+  Timer? _saveDebounce;
   List<Ayah> _ayahs = const [];
   SurahMeta? _meta;
   int? _playingGlobal;
   int _queueIndex = -1;
   bool _repeat = false;
   bool _scrolledToInitial = false;
+  bool _initialRecordDone = false;
+
+  /// Ayah cards by index, for measuring what is on screen.
+  final Map<int, GlobalKey> _ayahKeys = {};
+
+  /// Topmost ayah currently on screen; Continue resumes here.
+  late int _currentAyah = widget.initialAyah;
+
+  /// Ayahs scrolled past this visit, counted as read on save.
+  final Set<int> _passedGlobals = {};
+
+  GlobalKey _keyFor(int index) =>
+      _ayahKeys.putIfAbsent(index, () => GlobalKey());
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _data = widget.api.fetchSurah(widget.surah, widget.store.translation);
     _playerSub = _player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
@@ -260,11 +345,102 @@ class _ReaderScreenState extends State<ReaderScreen> {
       _timer = Timer.periodic(const Duration(seconds: 5), (_) {
         widget.store.addReadingSeconds(5);
       });
+      _scroll.addListener(_onScroll);
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leaving the app mid-surah must not lose the place.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _flushProgress();
+    }
+  }
+
+  void _onScroll() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(
+      const Duration(milliseconds: 350),
+      _recordVisiblePosition,
+    );
+  }
+
+  /// Measure the built ayah cards: the topmost one still on screen is
+  /// the resume position, and any card scrolled above the screen has
+  /// been read past.
+  void _recordVisiblePosition() {
+    if (widget.freeMode || _meta == null || !mounted) return;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    int? topmost;
+    for (final entry in _ayahKeys.entries) {
+      final ctx = entry.value.currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      final bottom = top + box.size.height;
+      if (bottom <= 140) {
+        if (entry.key < _ayahs.length) {
+          _passedGlobals.add(_ayahs[entry.key].global);
+        }
+      } else if (top < screenHeight) {
+        if (topmost == null || entry.key < topmost) topmost = entry.key;
+      }
+    }
+    if (topmost != null && topmost < _ayahs.length) {
+      final visible = _ayahs[topmost].numberInSurah;
+      // The first record follows the resume jump, which is estimated;
+      // never let it move the saved place backwards.
+      _currentAyah = _initialRecordDone
+          ? visible
+          : (visible > _currentAyah ? visible : _currentAyah);
+    }
+    _initialRecordDone = true;
+    _flushProgress();
+  }
+
+  void _flushProgress() {
+    if (widget.freeMode || _meta == null) return;
+    widget.store.recordReadingProgress(
+      surah: widget.surah,
+      ayah: _currentAyah,
+      name: _meta!.englishName,
+      passedAyahs: [
+        for (final a in _ayahs)
+          if (_passedGlobals.contains(a.global))
+            (global: a.global, arabic: a.arabic, page: a.page),
+      ],
+    );
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveDebounce?.cancel();
+    // Save the place on exit. Deferred a frame so the store
+    // notification does not land mid-navigation; the scroll and
+    // background saves above have normally recorded it already.
+    if (!widget.freeMode && _meta != null) {
+      final store = widget.store;
+      final surah = widget.surah;
+      final ayah = _currentAyah;
+      final name = _meta!.englishName;
+      final passed = [
+        for (final a in _ayahs)
+          if (_passedGlobals.contains(a.global))
+            (global: a.global, arabic: a.arabic, page: a.page),
+      ];
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        store.recordReadingProgress(
+          surah: surah,
+          ayah: ayah,
+          name: name,
+          passedAyahs: passed,
+        );
+      });
+    }
     _timer?.cancel();
     _playerSub?.cancel();
     _player.dispose();
@@ -296,14 +472,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (_queueIndex < 0 || _queueIndex >= _ayahs.length) return;
     final ayah = _ayahs[_queueIndex];
     if (!widget.freeMode) {
-      widget.store.toggleAyahRead(
-        global: ayah.global,
-        arabic: ayah.arabic,
-        page: ayah.page,
-        surah: widget.surah,
-        ayah: ayah.numberInSurah,
-        onlyAdd: true,
-      );
+      _passedGlobals.add(ayah.global);
+      _currentAyah = ayah.numberInSurah;
+      _flushProgress();
     }
     if (_repeat) {
       _playAt(_queueIndex);
@@ -418,12 +589,35 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 }
                 _meta = snapshot.data!.meta;
                 _ayahs = snapshot.data!.ayahs;
-                if (!_scrolledToInitial && widget.initialAyah > 1) {
+                if (!_scrolledToInitial) {
                   _scrolledToInitial = true;
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (_scroll.hasClients) {
-                      _scroll.jumpTo((widget.initialAyah - 1) * 220.0);
+                  WidgetsBinding.instance.addPostFrameCallback((_) async {
+                    if (!mounted) return;
+                    if (widget.initialAyah > 1 && _scroll.hasClients) {
+                      // Estimate first so the target card gets built,
+                      // then align it exactly.
+                      _scroll.jumpTo(
+                        ((widget.initialAyah - 1) * 220.0).clamp(
+                          0.0,
+                          _scroll.position.maxScrollExtent,
+                        ),
+                      );
+                      await Future<void>.delayed(
+                        const Duration(milliseconds: 50),
+                      );
+                      final ctx =
+                          _ayahKeys[widget.initialAyah - 1]?.currentContext;
+                      if (ctx != null && ctx.mounted) {
+                        await Scrollable.ensureVisible(
+                          ctx,
+                          alignment: 0.05,
+                          duration: Duration.zero,
+                        );
+                      }
                     }
+                    // Opening a surah in regular reading is the new
+                    // place, even if he leaves without scrolling.
+                    _recordVisiblePosition();
                   });
                 }
                 return ContentColumn(
@@ -540,6 +734,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     final isPlaying = _playingGlobal == ayah.global;
                     final note = store.notes[ayah.global];
                     return Card(
+                      key: _keyFor(i - 1),
                       color: isPlaying
                           ? Theme.of(context).colorScheme.secondaryContainer
                           : null,
@@ -693,18 +888,21 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     label: Text(isRead ? 'Read' : 'Mark read'),
                                     selected: isRead,
                                     onSelected: (_) {
-                                      store.toggleAyahRead(
+                                      final nowRead = store.toggleAyahRead(
                                         global: ayah.global,
                                         arabic: ayah.arabic,
                                         page: ayah.page,
                                         surah: widget.surah,
                                         ayah: ayah.numberInSurah,
                                       );
-                                      store.setLastRead(
-                                        widget.surah,
-                                        ayah.numberInSurah,
-                                        _meta!.englishName,
-                                      );
+                                      if (nowRead) {
+                                        _currentAyah = ayah.numberInSurah;
+                                        store.setLastRead(
+                                          widget.surah,
+                                          ayah.numberInSurah,
+                                          _meta!.englishName,
+                                        );
+                                      }
                                     },
                                   ),
                                 const SizedBox(width: 8),

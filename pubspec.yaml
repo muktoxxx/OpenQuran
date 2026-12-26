@@ -1,7 +1,7 @@
 name: open_quran_habit
 description: "OpenQuran Habit — free, open-source, local-first habit-building Quran reader. No ads, no paywall, no tracking."
 publish_to: 'none'
-version: 1.0.13+14
+version: 1.0.14+15
 
 environment:
   sdk: ^3.5.0
@@ -43,3 +43,7 @@ flutter:
     - assets/quran/surahs.json
     # Bundled Bengali translation (Rowwad v1.1.4 via QuranEnc, unmodified)
     - assets/quran/bengali-rwwad.json
+  fonts:
+    - family: ScheherazadeNew
+      fonts:
+        - asset: assets/fonts/ScheherazadeNew-Regular.ttf

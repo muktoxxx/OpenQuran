@@ -96,8 +96,10 @@ class ExploreScreen extends StatelessWidget {
                     'device unless you sign in under Settings → Account.',
           ),
           const SizedBox(height: 16),
-          const DuaEntryCard(),
-          const SizedBox(height: 16),
+          for (final dua in kDuas) ...[
+            DuaEntryCard(dua: dua),
+            const SizedBox(height: 16),
+          ],
           // Mushaf / Search / Saved are off the phone nav bar; Explore is
           // their home, as gradient entry cards (also on Home).
           _ExploreAccess(

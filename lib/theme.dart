@@ -101,6 +101,14 @@ abstract final class OqGradients {
 
 /// Spacing scale (4pt base). Screens use these steps instead of
 /// arbitrary paddings so rhythm is consistent phone to tablet.
+/// Bundled Arabic font: Scheherazade New (SIL OFL 1.1, licence in
+/// assets/fonts/OFL.txt), designed for Quran text with clear,
+/// separated diacritics. The system Arabic font rendered the Uthmani
+/// text hard to read, so every Arabic surface uses this family.
+abstract final class OqFonts {
+  static const arabic = 'ScheherazadeNew';
+}
+
 abstract final class OqSpace {
   static const xs = 4.0;
   static const sm = 8.0;

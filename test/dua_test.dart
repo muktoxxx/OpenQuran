@@ -88,6 +88,55 @@ void main() {
     expect(dua.id, 'dua-between-sujood');
   });
 
+  group('dua for my mother', () {
+    const mother = kDuaForMother;
+
+    test('Arabic text is exact', () {
+      expect(
+        mother.arabic,
+        'اللَّهُمَّ ارْزُقْ أُمِّي بَرَكَةً فِي عُمْرِهَا',
+      );
+      expect(mother.id, 'dua-for-mother');
+      expect(kDuas, contains(mother));
+    });
+
+    test('transliteration and meanings name mother and blessing', () {
+      expect(mother.transliteration, contains('Allahumma-rzuq ummi'));
+      expect(mother.transliteration, contains('barakatan'));
+      expect(mother.english.toLowerCase(), contains('my mother'));
+      expect(mother.english.toLowerCase(), contains('blessing'));
+      expect(mother.bengali, contains('মায়ের'));
+      expect(mother.bengali, contains('বরকত'));
+    });
+
+    test('word by word, each Arabic part appears in the dua', () {
+      expect(mother.asks, hasLength(4));
+      for (final ask in mother.asks) {
+        expect(ask.arabic.trim(), isNotEmpty);
+        expect(ask.english.trim(), isNotEmpty);
+        expect(ask.bengali.trim(), isNotEmpty);
+        expect(mother.arabic, contains(ask.arabic));
+      }
+    });
+
+    test('significance and when: barakah, daily, alive vs passed', () {
+      expect(mother.significance.toLowerCase(), contains('barakah'));
+      expect(mother.significance, contains('17:24'));
+      expect(mother.whenToSay.toLowerCase(), contains('every day'));
+      expect(mother.whenToSay.toLowerCase(), contains('after salah'));
+      expect(mother.whenToSay.toLowerCase(), contains('passed away'));
+    });
+
+    test('source is honest: personal dua, not Quran or hadith', () {
+      final src = mother.source.toLowerCase();
+      expect(src, contains('personal dua'));
+      expect(src, contains('not a quran'));
+      expect(src, contains('hadith'));
+      expect(src, contains('17:24'));
+      expect(src, contains('no special reward'));
+    });
+  });
+
   testWidgets('entry card opens the dua screen', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -116,6 +165,37 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text(dua.source), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mother dua card opens its screen', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: oqTheme(Brightness.light),
+        home: const Scaffold(
+          body: DuaEntryCard(dua: kDuaForMother),
+        ),
+      ),
+    );
+    expect(find.text('Dua for my mother'), findsOneWidget);
+    expect(find.text(kDuaForMother.arabic), findsOneWidget);
+
+    await tester.tap(find.byType(DuaEntryCard));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DuaScreen), findsOneWidget);
+    expect(find.text(kDuaForMother.transliteration), findsOneWidget);
+    expect(find.text(kDuaForMother.bengali), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text(kDuaForMother.source),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text(kDuaForMother.source), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

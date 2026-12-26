@@ -3,10 +3,12 @@ import 'package:share_plus/share_plus.dart';
 
 import 'theme.dart';
 
-/// Duas said in prayer, starting with the dua between the two
+/// Duas for daily life, starting with the dua between the two
 /// prostrations. Content is written for OpenQuran Habit from the
-/// cited hadith; meanings are plain translations, Bengali first
+/// cited sources; meanings are plain translations, Bengali first
 /// because that is the primary reading layer for our readers.
+/// A dua whose exact wording is a personal supplication rather
+/// than a Quran verse or hadith text says so in its source.
 class DuaAsk {
   const DuaAsk(this.arabic, this.english, this.bengali);
 
@@ -28,6 +30,8 @@ class Dua {
     required this.significance,
     required this.whenToSay,
     required this.source,
+    required this.teaser,
+    this.asksTitle = 'Word by word',
   });
 
   final String id;
@@ -42,6 +46,12 @@ class Dua {
   final String significance;
   final String whenToSay;
   final String source;
+
+  /// One-line summary on the Explore entry card.
+  final String teaser;
+
+  /// Heading above the word-by-word breakdown.
+  final String asksTitle;
 }
 
 /// The dua the Prophet ﷺ said while sitting between the two
@@ -91,9 +101,62 @@ const Dua kDuaBetweenSujood = Dua(
       'example At-Tirmidhi 284 includes "wajburni" (mend me) — '
       'so a slightly different wording you may have learned is '
       'also from the Sunnah.',
+  teaser: 'Five asks in every rakah — forgiveness, mercy, '
+      'well-being, guidance and provision. Tap to read the '
+      'meaning and when to say it.',
+  asksTitle: 'The five asks, word by word',
 );
 
-const List<Dua> kDuas = [kDuaBetweenSujood];
+/// A short personal dua asking Allah to bless one's mother's life.
+const Dua kDuaForMother = Dua(
+  id: 'dua-for-mother',
+  title: 'Dua for my mother',
+  arabic: 'اللَّهُمَّ ارْزُقْ أُمِّي بَرَكَةً فِي عُمْرِهَا',
+  transliteration: "Allahumma-rzuq ummi barakatan fi 'umriha.",
+  english: 'O Allah, grant my mother blessing in her life.',
+  bengali: 'হে আল্লাহ, আমার মায়ের জীবনে বরকত দান করুন।',
+  asks: [
+    DuaAsk('ارْزُقْ', 'Grant / provide', 'দান করুন'),
+    DuaAsk('أُمِّي', 'My mother', 'আমার মা'),
+    DuaAsk('بَرَكَةً', 'Blessing', 'বরকত'),
+    DuaAsk(
+      'فِي عُمْرِهَا',
+      'In her life / her years',
+      'তাঁর জীবনে / তাঁর বয়সে',
+    ),
+  ],
+  significance: 'Our mothers made countless duas for us that we '
+      'never heard. This is one small dua back for her. '
+      'Barakah (blessing) is more than long years: it is health '
+      'and ease in the years she has, a heart at peace, time '
+      'filled with good, and a life that keeps bringing her '
+      'closer to Allah. The Quran commands kindness to parents '
+      'and teaches us to pray for them: "My Lord, have mercy '
+      'on them as they raised me when I was small" (17:24). '
+      'Asking Allah for your mother is itself an act of '
+      'gratitude and love.',
+  whenToSay: 'Say it every day for your mother — after salah, '
+      'in the morning or evening, or whenever she comes to '
+      'mind. It takes a few seconds, so make it a daily habit '
+      'rather than waiting for a special occasion. This '
+      'wording asks for blessing in her life, so it suits a '
+      'mother who is alive; if she has passed away, pray for '
+      'Allah\'s mercy and forgiveness for her instead, as in '
+      'the Quran\'s dua for parents (17:24).',
+  source: 'This exact wording is a personal dua, not a Quran '
+      'verse or a hadith text — it is a simple, correct way to '
+      'ask Allah in your own supplication. Praying for parents '
+      'is taught in the Quran (17:24; also 14:41, where '
+      'Ibrahim, peace be upon him, asks forgiveness for his '
+      'parents). No special reward is claimed for these '
+      'particular words; the good is in remembering your '
+      'mother in dua every day.',
+  teaser: 'One short dua back for the mother who made countless '
+      'duas for you — blessing in her life. Tap to read the '
+      'meaning and when to say it.',
+);
+
+const List<Dua> kDuas = [kDuaBetweenSujood, kDuaForMother];
 
 /// Bengali via system font fallback, same as the reader: Android
 /// ships Noto Sans Bengali, iOS ships Bengali support.
@@ -142,13 +205,12 @@ class DuaEntryCard extends StatelessWidget {
               Text(
                 dua.arabic,
                 textDirection: TextDirection.rtl,
-                style: const TextStyle(fontSize: 22, height: 1.9),
+                style: const TextStyle(
+                    fontFamily: OqFonts.arabic, fontSize: 30, height: 1.9),
               ),
               const SizedBox(height: 6),
               Text(
-                'Five asks in every rakah — forgiveness, mercy, '
-                'well-being, guidance and provision. Tap to read '
-                'the meaning and when to say it.',
+                dua.teaser,
                 style: theme.textTheme.bodyMedium,
               ),
             ],
@@ -160,7 +222,7 @@ class DuaEntryCard extends StatelessWidget {
 }
 
 /// Full dua page: Arabic, transliteration, Bengali and English
-/// meaning, the five asks word by word, significance, when to
+/// meaning, the asks word by word, significance, when to
 /// say it, and the source.
 class DuaScreen extends StatelessWidget {
   const DuaScreen({super.key, this.dua = kDuaBetweenSujood});
@@ -239,7 +301,7 @@ class DuaScreen extends StatelessWidget {
             const SizedBox(height: 6),
             Text(dua.english, style: theme.textTheme.bodyLarge),
             const SizedBox(height: 20),
-            const _SectionTitle('The five asks, word by word'),
+            _SectionTitle(dua.asksTitle),
             const SizedBox(height: 8),
             Card(
               child: Column(
@@ -251,7 +313,10 @@ class DuaScreen extends StatelessWidget {
                       title: Text(
                         dua.asks[i].arabic,
                         textDirection: TextDirection.rtl,
-                        style: const TextStyle(fontSize: 20, height: 1.8),
+                        style: const TextStyle(
+                            fontFamily: OqFonts.arabic,
+                            fontSize: 27,
+                            height: 1.9),
                       ),
                       subtitle: Text(
                         '${dua.asks[i].bengali} · ${dua.asks[i].english}',

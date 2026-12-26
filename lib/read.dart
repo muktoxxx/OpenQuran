@@ -9,7 +9,6 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'bookmarks_ui.dart';
 import 'free_reading.dart';
-import 'reading_position.dart';
 import 'starting_point.dart';
 import 'state.dart';
 import 'theme.dart';
@@ -237,7 +236,8 @@ class _ReadScreenState extends State<ReadScreen> {
                         children: [
                           Text(
                             s.name,
-                            style: const TextStyle(fontSize: 18),
+                            style: const TextStyle(
+                                fontFamily: OqFonts.arabic, fontSize: 20),
                           ),
                           IconButton(
                             tooltip: widget.store.isSurahBookmarked(s.number)
@@ -303,37 +303,50 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
+/// One ayah at a time, like a card deck: Previous / I'm Done / Next.
+///
+/// Resume position is explicit state, never measured from scroll
+/// geometry. The old list reader estimated a scroll offset to reopen
+/// at the saved ayah, the target card often never built, and the
+/// debounced scroll save then re-measured earlier ayahs and moved
+/// the saved place backwards. Here the saved place is [_furthest]:
+/// it only moves forward, only when the reader advances past an
+/// ayah (Next, swipe forward, or audio finishing), and opening,
+/// going back to re-read, backgrounding, or leaving can never move
+/// it backwards. Continue reopens exactly at that ayah because the
+/// pager starts on that page.
 class _ReaderScreenState extends State<ReaderScreen>
     with WidgetsBindingObserver {
   late Future<({SurahMeta meta, List<Ayah> ayahs})> _data;
   final AudioPlayer _player = AudioPlayer();
-  final ScrollController _scroll = ScrollController();
+  late final PageController _pages;
   StreamSubscription<PlayerState>? _playerSub;
   Timer? _timer;
-  Timer? _saveDebounce;
   List<Ayah> _ayahs = const [];
   SurahMeta? _meta;
   int? _playingGlobal;
-  int _queueIndex = -1;
   bool _repeat = false;
-  bool _scrolledToInitial = false;
-  bool _initialRecordDone = false;
 
-  /// Ayah cards by index, for measuring what is on screen.
-  final Map<int, GlobalKey> _ayahKeys = {};
+  /// Ayah currently on screen (0-based). Previous moves this only.
+  late int _index;
 
-  /// Furthest ayah reached; Continue resumes here.
-  late int _currentAyah = widget.initialAyah;
+  /// Furthest ayah reached this session (0-based); the resume place.
+  /// Monotonic: never decreases.
+  late int _furthest;
 
-  /// Ayahs scrolled past this visit, counted as read on save.
+  /// Ayahs advanced past this session, counted as read on save.
   final Set<int> _passedGlobals = {};
 
-  GlobalKey _keyFor(int index) =>
-      _ayahKeys.putIfAbsent(index, () => GlobalKey());
+  /// Resume index set by I'm Done (one past furthest). Dispose must
+  /// not overwrite it with the furthest ayah itself.
+  int? _doneResumeIndex;
 
   @override
   void initState() {
     super.initState();
+    _index = widget.initialAyah - 1;
+    _furthest = _index;
+    _pages = PageController(initialPage: _index);
     WidgetsBinding.instance.addObserver(this);
     _data = widget.api.fetchSurah(widget.surah, widget.store.translation);
     _playerSub = _player.playerStateStream.listen((state) {
@@ -345,62 +358,26 @@ class _ReaderScreenState extends State<ReaderScreen>
       _timer = Timer.periodic(const Duration(seconds: 5), (_) {
         widget.store.addReadingSeconds(5);
       });
-      _scroll.addListener(_onScroll);
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Leaving the app mid-surah must not lose the place.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
-      _recordVisiblePosition();
+      _flushProgress();
     }
   }
 
-  void _onScroll() {
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(
-      const Duration(milliseconds: 350),
-      _recordVisiblePosition,
-    );
-  }
-
-  /// Measure built cards: furthest reached is resume position and
-  /// every ayah up to it counts read (status updates immediately).
-  void _recordVisiblePosition() {
-    if (widget.freeMode || _meta == null || !mounted) return;
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final extents = <AyahExtent>[];
-    for (final entry in _ayahKeys.entries) {
-      final ctx = entry.value.currentContext;
-      if (ctx == null) continue;
-      final box = ctx.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) continue;
-      final top = box.localToGlobal(Offset.zero).dy;
-      extents.add(AyahExtent(
-          index: entry.key, top: top, bottom: top + box.size.height));
-    }
-    final furthest = furthestReachedIndex(extents, screenHeight);
-    if (furthest != null && furthest < _ayahs.length) {
-      final visible = _ayahs[furthest].numberInSurah;
-      _currentAyah = _initialRecordDone
-          ? visible
-          : (visible > _currentAyah ? visible : _currentAyah);
-      for (var i = 0; i <= furthest && i < _ayahs.length; i++) {
-        _passedGlobals.add(_ayahs[i].global);
-      }
-    }
-    _initialRecordDone = true;
-    _flushProgress();
-  }
-
-  void _flushProgress() {
-    if (widget.freeMode || _meta == null) return;
+  /// Save resume place + passed ayahs. Place is [_furthest], so this
+  /// can never move the saved position backwards within a session.
+  void _flushProgress({int? resumeIndex}) {
+    if (widget.freeMode || _meta == null || _ayahs.isEmpty) return;
+    final resume = (resumeIndex ?? _furthest).clamp(0, _ayahs.length - 1);
     widget.store.recordReadingProgress(
       surah: widget.surah,
-      ayah: _currentAyah,
+      ayah: _ayahs[resume].numberInSurah,
       name: _meta!.englishName,
       passedAyahs: [
         for (final a in _ayahs)
@@ -410,17 +387,67 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
   }
 
+  /// Advance to [target]. Moving forward past ayahs marks every ayah
+  /// before [target] (from the furthest reached) as read and moves
+  /// the resume place to [target]. Moving back only changes the view.
+  void _advanceTo(int target) {
+    if (_ayahs.isEmpty) return;
+    final clamped = target.clamp(0, _ayahs.length - 1);
+    if (clamped > _furthest) {
+      for (var i = _furthest; i < clamped; i++) {
+        _passedGlobals.add(_ayahs[i].global);
+      }
+      _furthest = clamped;
+      _flushProgress();
+    }
+    if (clamped != _index) {
+      setState(() => _index = clamped);
+    }
+  }
+
+  void _goTo(int target) {
+    if (_ayahs.isEmpty) return;
+    final clamped = target.clamp(0, _ayahs.length - 1);
+    _advanceTo(clamped);
+    if (_pages.hasClients) {
+      _pages.animateToPage(
+        clamped,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _next() => _goTo(_index + 1);
+  void _previous() => _goTo(_index - 1);
+
+  /// I'm Done: the furthest ayah reached counts as read too, and
+  /// Continue resumes at the next ayah (or stays on the last ayah of
+  /// the surah). Then leave the reader.
+  void _done() {
+    if (!widget.freeMode && _ayahs.isNotEmpty) {
+      for (var i = 0; i <= _furthest && i < _ayahs.length; i++) {
+        _passedGlobals.add(_ayahs[i].global);
+      }
+      final resume = _furthest + 1 < _ayahs.length ? _furthest + 1 : _furthest;
+      _doneResumeIndex = resume;
+      _flushProgress(resumeIndex: resume);
+    }
+    Navigator.of(context).pop();
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _saveDebounce?.cancel();
-    // Save the place on exit. Deferred a frame so the store
-    // notification does not land mid-navigation; the scroll and
-    // background saves above have normally recorded it already.
-    if (!widget.freeMode && _meta != null) {
+    // Leaving saves the furthest place reached, never the (possibly
+    // earlier) ayah being re-read. Deferred a frame so the store
+    // notification does not land mid-navigation.
+    if (!widget.freeMode && _meta != null && _ayahs.isNotEmpty) {
       final store = widget.store;
       final surah = widget.surah;
-      final ayah = _currentAyah;
+      final ayah =
+          _ayahs[(_doneResumeIndex ?? _furthest).clamp(0, _ayahs.length - 1)]
+              .numberInSurah;
       final name = _meta!.englishName;
       final passed = [
         for (final a in _ayahs)
@@ -439,17 +466,14 @@ class _ReaderScreenState extends State<ReaderScreen>
     _timer?.cancel();
     _playerSub?.cancel();
     _player.dispose();
-    _scroll.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
   Future<void> _playAt(int index) async {
     if (index < 0 || index >= _ayahs.length) return;
     final ayah = _ayahs[index];
-    setState(() {
-      _queueIndex = index;
-      _playingGlobal = ayah.global;
-    });
+    setState(() => _playingGlobal = ayah.global);
     try {
       await _player.setUrl(audioUrl(widget.store.reciter, ayah.global));
       await _player.play();
@@ -464,33 +488,30 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   void _onAyahFinished() {
-    if (_queueIndex < 0 || _queueIndex >= _ayahs.length) return;
-    final ayah = _ayahs[_queueIndex];
-    if (!widget.freeMode) {
-      _passedGlobals.add(ayah.global);
-      _currentAyah = ayah.numberInSurah;
-      _flushProgress();
-    }
+    if (_playingGlobal == null || _ayahs.isEmpty) return;
+    final finished = _ayahs.indexWhere((a) => a.global == _playingGlobal);
+    if (finished < 0) return;
     if (_repeat) {
-      _playAt(_queueIndex);
-    } else if (_queueIndex + 1 < _ayahs.length) {
-      _playAt(_queueIndex + 1);
+      _playAt(finished);
+      return;
+    }
+    if (finished + 1 < _ayahs.length) {
+      // Listening past an ayah counts it read and moves the place,
+      // exactly like pressing Next.
+      _goTo(finished + 1);
+      _playAt(finished + 1);
     } else {
-      setState(() {
-        _playingGlobal = null;
-        _queueIndex = -1;
-      });
+      if (!widget.freeMode) {
+        _passedGlobals.add(_ayahs[finished].global);
+        _flushProgress();
+      }
+      setState(() => _playingGlobal = null);
     }
   }
 
   Future<void> _stop() async {
     await _player.stop();
-    if (mounted) {
-      setState(() {
-        _playingGlobal = null;
-        _queueIndex = -1;
-      });
-    }
+    if (mounted) setState(() => _playingGlobal = null);
   }
 
   Future<void> _editNote(Ayah ayah) async {
@@ -527,523 +548,680 @@ class _ReaderScreenState extends State<ReaderScreen>
     controller.dispose();
   }
 
+  void _showReaderSettings() {
+    final store = widget.store;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Reader settings',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('Arabic size'),
+                  Expanded(
+                    child: Slider(
+                      value: store.fontSize,
+                      min: 22,
+                      max: 44,
+                      onChanged: (v) {
+                        store.updateSettings(fontSize: v);
+                        setSheetState(() {});
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Transliteration'),
+                value: store.showTranslit,
+                onChanged: (v) {
+                  store.updateSettings(showTranslit: v);
+                  setSheetState(() {});
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Repeat ayah audio'),
+                value: _repeat,
+                onChanged: (v) {
+                  setState(() => _repeat = v);
+                  setSheetState(() {});
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_meta?.englishName ?? 'Surah ${widget.surah}'),
-        actions: [
-          IconButton(
-            tooltip: _repeat ? 'Repeat ayah: on' : 'Repeat ayah: off',
-            icon: Icon(_repeat ? Icons.repeat_one : Icons.repeat),
-            onPressed: () => setState(() => _repeat = !_repeat),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: dark
+                ? const [
+                    OqColors.purpleDeep,
+                    Color(0xFF1B1035),
+                    OqColors.darkGround,
+                  ]
+                : const [OqColors.purpleTint, OqColors.lavender, Colors.white],
           ),
-          if (_playingGlobal != null)
-            IconButton(
-              tooltip: 'Stop',
-              icon: const Icon(Icons.stop),
-              onPressed: _stop,
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (widget.freeMode)
-            MaterialBanner(
-              leading: const Icon(Icons.shuffle),
-              content: const Text(
-                'Free reading. This will not change your progress, '
-                'streak, or regular reading position.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Exit'),
-                ),
-              ],
-            ),
-          Expanded(
-            child: FutureBuilder<({SurahMeta meta, List<Ayah> ayahs})>(
-              future: _data,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return _StateMessage(
-                    icon: Icons.cloud_off_outlined,
-                    title: 'This surah could not load',
-                    body: 'Check your connection, then try again.',
-                    actionLabel: 'Try again',
-                    onAction: () => setState(
-                      () => _data = widget.api
-                          .fetchSurah(widget.surah, widget.store.translation),
-                    ),
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const _LoadingMessage('Loading surah…');
-                }
-                _meta = snapshot.data!.meta;
-                _ayahs = snapshot.data!.ayahs;
-                if (!_scrolledToInitial) {
-                  _scrolledToInitial = true;
-                  WidgetsBinding.instance.addPostFrameCallback((_) async {
-                    if (!mounted) return;
-                    if (widget.initialAyah > 1 && _scroll.hasClients) {
-                      // Estimate first so the target card gets built,
-                      // then align it exactly.
-                      _scroll.jumpTo(
-                        ((widget.initialAyah - 1) * 220.0).clamp(
-                          0.0,
-                          _scroll.position.maxScrollExtent,
-                        ),
-                      );
-                      await Future<void>.delayed(
-                        const Duration(milliseconds: 50),
-                      );
-                      final ctx =
-                          _ayahKeys[widget.initialAyah - 1]?.currentContext;
-                      if (ctx != null && ctx.mounted) {
-                        await Scrollable.ensureVisible(
-                          ctx,
-                          alignment: 0.05,
-                          duration: Duration.zero,
-                        );
-                      }
-                    }
-                    // Opening a surah in regular reading is the new
-                    // place, even if he leaves without scrolling.
-                    _recordVisiblePosition();
-                  });
-                }
-                return ContentColumn(
-                  maxWidth: OqSpace.readerMaxWidth,
-                  child: ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                    itemCount: _ayahs.length + 2,
-                    itemBuilder: (context, i) {
-                      if (i == 0) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Card(
-                            color:
-                                Theme.of(context).colorScheme.primaryContainer,
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    _meta!.englishName,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineSmall,
+        ),
+        child: SafeArea(
+          child: FutureBuilder<({SurahMeta meta, List<Ayah> ayahs})>(
+            future: _data,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return _StateMessage(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'This surah could not load',
+                  body: 'Check your connection, then try again.',
+                  actionLabel: 'Try again',
+                  onAction: () => setState(
+                    () => _data = widget.api
+                        .fetchSurah(widget.surah, widget.store.translation),
+                  ),
+                );
+              }
+              if (!snapshot.hasData) {
+                return const _LoadingMessage('Loading surah…');
+              }
+              _meta = snapshot.data!.meta;
+              _ayahs = snapshot.data!.ayahs;
+              if (_ayahs.isEmpty) {
+                return const _StateMessage(
+                  icon: Icons.menu_book_outlined,
+                  title: 'No ayahs in this surah',
+                  body: 'Go back and pick another surah.',
+                );
+              }
+              // Clamp once data is known (initialAyah from Continue is
+              // always valid; this guards stale bookmarks).
+              if (_index >= _ayahs.length) {
+                _index = _ayahs.length - 1;
+                _furthest = _index;
+              }
+              final ayah = _ayahs[_index];
+              final total = _ayahs.length;
+              final left = total - ayah.numberInSurah;
+              final progress = ayah.numberInSurah / total;
+              final ink = dark ? OqColors.darkInk : OqColors.ink;
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: OqSpace.readerMaxWidth,
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Row(
+                          children: [
+                            _PillButton(
+                              icon: Icons.arrow_back,
+                              tooltip: 'Back',
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: ink.withValues(alpha: 0.35),
                                   ),
-                                  Text(_meta!.name,
-                                      style: const TextStyle(fontSize: 28)),
-                                  Text(
-                                    '${_meta!.englishNameTranslation} · ${_meta!.revelationType} · ${_meta!.numberOfAyahs} ayahs',
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${widget.surah}:${ayah.numberInSurah}  ·  '
+                                    'Juz ${ayah.juz}  ·  Page ${ayah.page}',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                  const SizedBox(height: 12),
-                                  Wrap(
-                                    spacing: 12,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      FilledButton.icon(
-                                        onPressed: () => _playingGlobal == null
-                                            ? _playAt(0)
-                                            : _stop(),
-                                        icon: Icon(
-                                          _playingGlobal == null
-                                              ? Icons.play_arrow
-                                              : Icons.stop,
-                                        ),
-                                        label: Text(
-                                          _playingGlobal == null
-                                              ? 'Listen to surah'
-                                              : 'Stop',
-                                        ),
-                                      ),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Text('Font'),
-                                          Slider(
-                                            value: store.fontSize,
-                                            min: 22,
-                                            max: 44,
-                                            onChanged: (v) => store
-                                                .updateSettings(fontSize: v),
-                                          ),
-                                        ],
-                                      ),
-                                      FilterChip(
-                                        label: const Text('Transliteration'),
-                                        selected: store.showTranslit,
-                                        onSelected: (v) => store.updateSettings(
-                                            showTranslit: v),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      }
-                      if (i == _ayahs.length + 1) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                            const SizedBox(width: 12),
+                            _PillButton(
+                              icon: Icons.settings_outlined,
+                              tooltip: 'Reader settings',
+                              onPressed: _showReaderSettings,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (widget.freeMode)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                           child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              OutlinedButton(
-                                onPressed: widget.surah > 1
-                                    ? () =>
-                                        Navigator.of(context).pushReplacement(
-                                          MaterialPageRoute(
-                                            builder: (_) => ReaderScreen(
-                                              store: store,
-                                              api: widget.api,
-                                              surah: widget.surah - 1,
-                                              freeMode: widget.freeMode,
-                                            ),
-                                          ),
-                                        )
-                                    : null,
-                                child: const Text('Previous surah'),
+                              Icon(Icons.shuffle, size: 18, color: ink),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Free reading — progress is not changed.',
+                                  style: TextStyle(color: ink),
+                                ),
                               ),
-                              OutlinedButton(
-                                onPressed: widget.surah < 114
-                                    ? () =>
-                                        Navigator.of(context).pushReplacement(
-                                          MaterialPageRoute(
-                                            builder: (_) => ReaderScreen(
-                                              store: store,
-                                              api: widget.api,
-                                              surah: widget.surah + 1,
-                                              freeMode: widget.freeMode,
-                                            ),
-                                          ),
-                                        )
-                                    : null,
-                                child: const Text('Next surah'),
+                              TextButton(
+                                onPressed: () {
+                                  FreeReadingSession(store).adopt(
+                                    surah: widget.surah,
+                                    ayah: ayah.numberInSurah,
+                                    name: _meta!.englishName,
+                                  );
+                                  Navigator.of(context).pushReplacement(
+                                    MaterialPageRoute(
+                                      builder: (_) => ReaderScreen(
+                                        store: store,
+                                        api: widget.api,
+                                        surah: widget.surah,
+                                        initialAyah: ayah.numberInSurah,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Continue from here'),
                               ),
                             ],
                           ),
-                        );
-                      }
-                      final ayah = _ayahs[i - 1];
-                      final isRead = store.readAyahs.contains(ayah.global);
-                      final isPlaying = _playingGlobal == ayah.global;
-                      final note = store.notes[ayah.global];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Card(
-                          key: _keyFor(i - 1),
-                          color: isPlaying
-                              ? Theme.of(context).colorScheme.secondaryContainer
-                              : Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerLow,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(OqRadius.card),
-                            side: BorderSide(
-                              color: isPlaying
-                                  ? Theme.of(context).colorScheme.secondary
-                                  : Theme.of(context)
-                                      .colorScheme
-                                      .outlineVariant,
-                              width: isPlaying ? 1.5 : 1,
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                        child: Column(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 8,
+                                backgroundColor: ink.withValues(alpha: 0.18),
+                                color: dark ? OqColors.mint : OqColors.purple,
+                              ),
                             ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Chip(
-                                      backgroundColor: Theme.of(context)
-                                          .colorScheme
-                                          .primaryContainer,
-                                      side: BorderSide.none,
-                                      label: Text(
-                                        '${widget.surah}:${ayah.numberInSurah}',
-                                        style: TextStyle(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onPrimaryContainer,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Juz ${ayah.juz} · Page ${ayah.page}',
-                                      style:
-                                          Theme.of(context).textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
                                 Text(
-                                  ayah.arabic,
-                                  textAlign: TextAlign.right,
-                                  textDirection: TextDirection.rtl,
-                                  style: TextStyle(
-                                      fontSize: store.fontSize, height: 2),
+                                  '${ayah.numberInSurah}/$total',
+                                  style: TextStyle(color: ink),
                                 ),
-                                if (store.showTranslit &&
-                                    ayah.translit.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    ayah.translit,
-                                    style: TextStyle(
-                                      fontStyle: FontStyle.italic,
-                                      fontSize: 15,
-                                      height: 1.55,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '$left verses left in ${_meta!.englishName}',
+                                      style: TextStyle(color: ink),
                                     ),
                                   ),
-                                ],
-                                const SizedBox(height: 6),
-                                // Bengali (and other scripts) via system font
-                                // fallback: Android ships Noto Sans Bengali, iOS
-                                // ships Bengali support; no bundled font needed.
-                                // Bengali-first readability: the translation
-                                // is the primary reading layer for readers
-                                // who cannot read Arabic, so it scales with
-                                // the reading-size slider and is never the
-                                // smallest text on the card.
+                                ),
                                 Text(
-                                  ayah.translation,
-                                  style: TextStyle(
-                                    fontSize:
-                                        (store.fontSize * 0.58).clamp(17, 23),
-                                    height: 1.75,
-                                    fontWeight: FontWeight.w500,
-                                    fontFamilyFallback: const [
-                                      'Noto Sans Bengali',
-                                      'Hind Siliguri',
-                                      'Noto Sans',
-                                    ],
-                                  ),
-                                ),
-                                if (ayah.footnotes.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    ayah.footnotes,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                      fontFamilyFallback: const [
-                                        'Noto Sans Bengali',
-                                        'Hind Siliguri',
-                                        'Noto Sans',
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                if (note != null) ...[
-                                  const SizedBox(height: 10),
-                                  Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHighest,
-                                      borderRadius: BorderRadius.circular(
-                                          OqRadius.control),
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Icon(Icons.note_alt_outlined,
-                                            size: 18),
-                                        const SizedBox(width: 8),
-                                        Expanded(child: Text(note)),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 14),
-                                // Primary actions stay visible; secondary
-                                // actions move to one overflow menu so the
-                                // ayah text, not seven chips, is the card.
-                                Row(
-                                  children: [
-                                    ActionChip(
-                                      avatar: Icon(
-                                        isPlaying
-                                            ? Icons.stop
-                                            : Icons.play_arrow,
-                                        size: 18,
-                                      ),
-                                      label:
-                                          Text(isPlaying ? 'Stop' : 'Listen'),
-                                      onPressed: () =>
-                                          isPlaying ? _stop() : _playAt(i - 1),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    if (widget.freeMode)
-                                      ActionChip(
-                                        avatar: const Icon(
-                                            Icons.bookmark_add_outlined,
-                                            size: 18),
-                                        label: const Text('Continue from here'),
-                                        onPressed: () {
-                                          FreeReadingSession(store).adopt(
-                                            surah: widget.surah,
-                                            ayah: ayah.numberInSurah,
-                                            name: _meta!.englishName,
-                                          );
-                                          Navigator.of(context).pushReplacement(
-                                            MaterialPageRoute(
-                                              builder: (_) => ReaderScreen(
-                                                store: store,
-                                                api: widget.api,
-                                                surah: widget.surah,
-                                                initialAyah: ayah.numberInSurah,
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      )
-                                    else
-                                      FilterChip(
-                                        label:
-                                            Text(isRead ? 'Read' : 'Mark read'),
-                                        selected: isRead,
-                                        onSelected: (_) {
-                                          final nowRead = store.toggleAyahRead(
-                                            global: ayah.global,
-                                            arabic: ayah.arabic,
-                                            page: ayah.page,
-                                            surah: widget.surah,
-                                            ayah: ayah.numberInSurah,
-                                          );
-                                          if (nowRead) {
-                                            _currentAyah = ayah.numberInSurah;
-                                            store.setLastRead(
-                                              widget.surah,
-                                              ayah.numberInSurah,
-                                              _meta!.englishName,
-                                            );
-                                          }
-                                        },
-                                      ),
-                                    const SizedBox(width: 8),
-                                    FilterChip(
-                                      label: Text(
-                                        store.isAyahBookmarked(ayah.global)
-                                            ? 'Saved'
-                                            : 'Save',
-                                      ),
-                                      selected:
-                                          store.isAyahBookmarked(ayah.global),
-                                      onSelected: (_) =>
-                                          store.toggleBookmarkItem(
-                                        Bookmark.ayah(
-                                          global: ayah.global,
-                                          surah: widget.surah,
-                                          ayah: ayah.numberInSurah,
-                                          surahName: _meta!.englishName,
-                                          arabic: ayah.arabic,
-                                          translation: ayah.translation,
-                                          page: ayah.page,
-                                        ),
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    PopupMenuButton<String>(
-                                      tooltip: 'More actions for this ayah',
-                                      icon: const Icon(Icons.more_horiz),
-                                      onSelected: (choice) {
-                                        switch (choice) {
-                                          case 'fromHere':
-                                            _playAt(i - 1);
-                                          case 'collection':
-                                            final bookmark = store.bookmarkById(
-                                              ayahBookmarkId(ayah.global),
-                                            );
-                                            if (bookmark != null) {
-                                              showBookmarkEditDialog(
-                                                context,
-                                                store,
-                                                bookmark,
-                                              );
-                                            }
-                                          case 'note':
-                                            _editNote(ayah);
-                                          case 'share':
-                                            Share.share(
-                                              '${ayah.arabic}\n\n${ayah.translation}\n'
-                                              '${_meta!.englishName} ${widget.surah}:${ayah.numberInSurah}\n\n'
-                                              'Shared from OpenQuran Habit',
-                                            );
-                                        }
-                                      },
-                                      itemBuilder: (_) => [
-                                        const PopupMenuItem(
-                                          value: 'fromHere',
-                                          child: ListTile(
-                                            leading: Icon(Icons.playlist_play),
-                                            title: Text('Listen from here'),
-                                          ),
-                                        ),
-                                        if (store.isAyahBookmarked(ayah.global))
-                                          const PopupMenuItem(
-                                            value: 'collection',
-                                            child: ListTile(
-                                              leading:
-                                                  Icon(Icons.folder_outlined),
-                                              title: Text('Collection & note'),
-                                            ),
-                                          ),
-                                        PopupMenuItem(
-                                          value: 'note',
-                                          child: ListTile(
-                                            leading:
-                                                const Icon(Icons.edit_note),
-                                            title: Text(
-                                              note == null
-                                                  ? 'Add note'
-                                                  : 'Edit note',
-                                            ),
-                                          ),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'share',
-                                          child: ListTile(
-                                            leading: Icon(Icons.share_outlined),
-                                            title: Text('Share ayah'),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                  '${(progress * 100).round()}%',
+                                  style: TextStyle(color: ink),
                                 ),
                               ],
                             ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: PageView.builder(
+                          controller: _pages,
+                          itemCount: total,
+                          onPageChanged: _advanceTo,
+                          itemBuilder: (context, i) => _AyahPage(
+                            ayah: _ayahs[i],
+                            meta: _meta!,
+                            surah: widget.surah,
+                            store: store,
+                            isPlaying: _playingGlobal == _ayahs[i].global,
+                            isRead: store.readAyahs.contains(_ayahs[i].global),
+                            repeat: _repeat,
+                            onPlayStop: () => _playingGlobal == _ayahs[i].global
+                                ? _stop()
+                                : _playAt(i),
+                            onToggleRepeat: () =>
+                                setState(() => _repeat = !_repeat),
+                            onNote: () => _editNote(_ayahs[i]),
                           ),
                         ),
-                      );
-                    },
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _index > 0 ? _previous : null,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: ink,
+                                  side: BorderSide(
+                                    color: ink.withValues(alpha: 0.5),
+                                  ),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: const Icon(Icons.arrow_back),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: _done,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor:
+                                      dark ? Colors.black : OqColors.purpleDeep,
+                                  foregroundColor: Colors.white,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: const FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text("I'm Done")),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '+${hasanatEstimate(ayah.arabic)}',
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: FilledButton(
+                                      onPressed:
+                                          _index < total - 1 ? _next : null,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: dark
+                                            ? Colors.white
+                                            : OqColors.purple,
+                                        foregroundColor:
+                                            dark ? Colors.black : Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 16,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                        ),
+                                      ),
+                                      child: const Icon(Icons.arrow_forward),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_index == total - 1 && widget.surah < 114)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: TextButton.icon(
+                            onPressed: () {
+                              _doneNextSurah();
+                            },
+                            icon: const Icon(Icons.menu_book_outlined),
+                            label: const Text('Next surah'),
+                          ),
+                        ),
+                    ],
                   ),
-                );
-              },
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Last ayah finished: count it read, then open the next surah.
+  /// Resume place is set when the reader advances there; opening it
+  /// alone does not overwrite the place.
+  void _doneNextSurah() {
+    if (!widget.freeMode && _ayahs.isNotEmpty) {
+      for (var i = 0; i < _ayahs.length; i++) {
+        _passedGlobals.add(_ayahs[i].global);
+      }
+      _flushProgress(resumeIndex: _ayahs.length - 1);
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ReaderScreen(
+          store: widget.store,
+          api: widget.api,
+          surah: widget.surah + 1,
+          freeMode: widget.freeMode,
+        ),
+      ),
+    );
+  }
+}
+
+class _PillButton extends StatelessWidget {
+  const _PillButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? OqColors.darkInk : OqColors.ink;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, color: ink),
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+          side: BorderSide(color: ink.withValues(alpha: 0.35)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      ),
+    );
+  }
+}
+
+/// One ayah card: white card with large readable Arabic (bundled
+/// Scheherazade New), transliteration and translation below it.
+class _AyahPage extends StatelessWidget {
+  const _AyahPage({
+    required this.ayah,
+    required this.meta,
+    required this.surah,
+    required this.store,
+    required this.isPlaying,
+    required this.isRead,
+    required this.repeat,
+    required this.onPlayStop,
+    required this.onToggleRepeat,
+    required this.onNote,
+  });
+
+  final Ayah ayah;
+  final SurahMeta meta;
+  final int surah;
+  final AppStore store;
+  final bool isPlaying;
+  final bool isRead;
+  final bool repeat;
+  final VoidCallback onPlayStop;
+  final VoidCallback onToggleRepeat;
+  final VoidCallback onNote;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? OqColors.darkInk : OqColors.ink;
+    final note = store.notes[ayah.global];
+    final saved = store.isAyahBookmarked(ayah.global);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            color: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: const Color(0xFFE3DDF2)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: isPlaying ? 'Stop' : 'Listen',
+                              onPressed: onPlayStop,
+                              icon: Icon(
+                                isPlaying ? Icons.stop : Icons.play_arrow,
+                                color: OqColors.purple,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: repeat ? 'Repeat: on' : 'Repeat: off',
+                              onPressed: onToggleRepeat,
+                              icon: Icon(
+                                repeat ? Icons.repeat_one : Icons.repeat,
+                                color: repeat
+                                    ? OqColors.purple
+                                    : const Color(0xFF8A84A8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Text(
+                              '$surah. ${meta.englishName}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFF1E1B33),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${ayah.numberInSurah}/${meta.numberOfAyahs} · '
+                              '${meta.numberOfAyahs - ayah.numberInSurah} '
+                              'verses left',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFF5E5880),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: saved ? 'Remove bookmark' : 'Bookmark ayah',
+                        onPressed: () => store.toggleBookmarkItem(
+                          Bookmark.ayah(
+                            global: ayah.global,
+                            surah: surah,
+                            ayah: ayah.numberInSurah,
+                            surahName: meta.englishName,
+                            arabic: ayah.arabic,
+                            translation: ayah.translation,
+                            page: ayah.page,
+                          ),
+                        ),
+                        icon: Icon(
+                          saved ? Icons.bookmark : Icons.bookmark_border,
+                          color: const Color(0xFF1E1B33),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    ayah.arabic,
+                    textAlign: TextAlign.right,
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(
+                      fontFamily: OqFonts.arabic,
+                      fontSize: (store.fontSize * 1.45).clamp(38, 64),
+                      height: 1.9,
+                      color: const Color(0xFF14101F),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Share ayah',
+                        onPressed: () => Share.share(
+                          '${ayah.arabic}\n\n${ayah.translation}\n'
+                          '${meta.englishName} $surah:${ayah.numberInSurah}\n\n'
+                          'Shared from OpenQuran Habit',
+                        ),
+                        icon: const Icon(
+                          Icons.share_outlined,
+                          color: Color(0xFF1E1B33),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (isRead)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: Icon(
+                            Icons.check_circle,
+                            color: OqColors.mintDark,
+                            size: 20,
+                          ),
+                        ),
+                      if (saved)
+                        IconButton(
+                          tooltip: 'Collection & note',
+                          onPressed: () {
+                            final bookmark =
+                                store.bookmarkById(ayahBookmarkId(ayah.global));
+                            if (bookmark != null) {
+                              showBookmarkEditDialog(context, store, bookmark);
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.folder_outlined,
+                            color: Color(0xFF1E1B33),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: note == null ? 'Add note' : 'Edit note',
+                        onPressed: onNote,
+                        icon: const Icon(
+                          Icons.edit_note,
+                          color: Color(0xFF1E1B33),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
+          if (store.showTranslit && ayah.translit.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text(
+              ayah.translit,
+              style: TextStyle(
+                fontSize: 19,
+                height: 1.55,
+                color: ink,
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Divider(color: ink.withValues(alpha: 0.3)),
+          const SizedBox(height: 16),
+          Text(
+            ayah.translation,
+            style: TextStyle(
+              fontSize: (store.fontSize * 0.62).clamp(18, 25),
+              height: 1.75,
+              fontWeight: FontWeight.w500,
+              color: ink,
+              fontFamilyFallback: const [
+                'Noto Sans Bengali',
+                'Hind Siliguri',
+                'Noto Sans',
+              ],
+            ),
+          ),
+          if (ayah.footnotes.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              ayah.footnotes,
+              style: TextStyle(
+                color: ink.withValues(alpha: 0.75),
+                height: 1.6,
+                fontFamilyFallback: const [
+                  'Noto Sans Bengali',
+                  'Hind Siliguri',
+                  'Noto Sans',
+                ],
+              ),
+            ),
+          ],
+          if (note != null) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(OqRadius.control),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.note_alt_outlined, size: 18, color: ink),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(note, style: TextStyle(color: ink)),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

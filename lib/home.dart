@@ -550,7 +550,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         daily.arabic as String,
                         textAlign: TextAlign.right,
                         textDirection: TextDirection.rtl,
-                        style: TextStyle(fontSize: store.fontSize, height: 2),
+                        style: TextStyle(
+                            fontFamily: OqFonts.arabic,
+                            fontSize: store.fontSize * 1.3,
+                            height: 1.9),
                       ),
                       const SizedBox(height: 8),
                       Text(daily.translation as String),

@@ -303,105 +303,107 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         );
         return ContentColumn(
           child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: TextField(
-                decoration: const InputDecoration(
-                  hintText: 'Search saved ayahs, surahs, pages, notes…',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Search saved ayahs, surahs, pages, notes…',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
                 ),
-                onChanged: (v) => setState(() => _query = v),
               ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  FilterChip(
-                    label: const Text('All'),
-                    selected: _collectionFilter == null,
-                    onSelected: (_) => setState(() => _collectionFilter = null),
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    label: const Text('Saved'),
-                    selected: _collectionFilter == '',
-                    onSelected: (_) => setState(() => _collectionFilter = ''),
-                  ),
-                  for (final name in collections) ...[
-                    const SizedBox(width: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
                     FilterChip(
-                      label: Text(name),
-                      selected: _collectionFilter == name,
+                      label: const Text('All'),
+                      selected: _collectionFilter == null,
                       onSelected: (_) =>
-                          setState(() => _collectionFilter = name),
+                          setState(() => _collectionFilter = null),
                     ),
-                    IconButton(
-                      tooltip: 'Collection options',
-                      icon: const Icon(Icons.more_vert, size: 18),
-                      onPressed: () => _collectionActions(name),
-                    ),
-                  ],
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    avatar:
-                        const Icon(Icons.create_new_folder_outlined, size: 18),
-                    label: const Text('New collection'),
-                    onPressed: _newCollection,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  FilterChip(
-                    label: const Text('All types'),
-                    selected: _typeFilter == null,
-                    onSelected: (_) => setState(() => _typeFilter = null),
-                  ),
-                  for (final type in BookmarkType.values) ...[
                     const SizedBox(width: 8),
                     FilterChip(
-                      label: Text('${type.label}s'),
-                      selected: _typeFilter == type,
-                      onSelected: (_) => setState(() => _typeFilter = type),
+                      label: const Text('Saved'),
+                      selected: _collectionFilter == '',
+                      onSelected: (_) => setState(() => _collectionFilter = ''),
+                    ),
+                    for (final name in collections) ...[
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        label: Text(name),
+                        selected: _collectionFilter == name,
+                        onSelected: (_) =>
+                            setState(() => _collectionFilter = name),
+                      ),
+                      IconButton(
+                        tooltip: 'Collection options',
+                        icon: const Icon(Icons.more_vert, size: 18),
+                        onPressed: () => _collectionActions(name),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    ActionChip(
+                      avatar: const Icon(Icons.create_new_folder_outlined,
+                          size: 18),
+                      label: const Text('New collection'),
+                      onPressed: _newCollection,
                     ),
                   ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: store.bookmarks.isEmpty
-                  ? const _SavedEmpty(
-                      icon: Icons.bookmark_border,
-                      title: 'Nothing saved yet',
-                      body: 'Tap Save on any ayah, bookmark a surah from '
-                          'the Read list, or bookmark a mushaf page. '
-                          'Saved items appear here with collections '
-                          'and notes.',
-                    )
-                  : items.isEmpty
-                      ? const _SavedEmpty(
-                          icon: Icons.search_off_outlined,
-                          title: 'No saved items match',
-                          body: 'Try a different search word, or clear '
-                              'the collection and type filters above.',
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: items.length,
-                          itemBuilder: (context, i) => _bookmarkCard(items[i]),
-                        ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    FilterChip(
+                      label: const Text('All types'),
+                      selected: _typeFilter == null,
+                      onSelected: (_) => setState(() => _typeFilter = null),
+                    ),
+                    for (final type in BookmarkType.values) ...[
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        label: Text('${type.label}s'),
+                        selected: _typeFilter == type,
+                        onSelected: (_) => setState(() => _typeFilter = type),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: store.bookmarks.isEmpty
+                    ? const _SavedEmpty(
+                        icon: Icons.bookmark_border,
+                        title: 'Nothing saved yet',
+                        body: 'Tap Save on any ayah, bookmark a surah from '
+                            'the Read list, or bookmark a mushaf page. '
+                            'Saved items appear here with collections '
+                            'and notes.',
+                      )
+                    : items.isEmpty
+                        ? const _SavedEmpty(
+                            icon: Icons.search_off_outlined,
+                            title: 'No saved items match',
+                            body: 'Try a different search word, or clear '
+                                'the collection and type filters above.',
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: items.length,
+                            itemBuilder: (context, i) =>
+                                _bookmarkCard(items[i]),
+                          ),
+              ),
+            ],
           ),
         );
       },
@@ -448,7 +450,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 b.arabic,
                 textAlign: TextAlign.right,
                 textDirection: TextDirection.rtl,
-                style: TextStyle(fontSize: store.fontSize, height: 1.9),
+                style: TextStyle(
+                    fontFamily: OqFonts.arabic,
+                    fontSize: store.fontSize * 1.3,
+                    height: 1.9),
               ),
             if (b.translation.isNotEmpty) Text(b.translation),
             if (b.note.isNotEmpty)

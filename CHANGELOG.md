@@ -2,6 +2,19 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.14] — 2026-12-26 · One-ayah reader, readable Arabic
+
+- Reading is now one ayah at a time on a card, with Previous,
+  I'm Done and Next. Continue reopens exactly at the ayah you
+  reached: the place only moves forward when you advance, and
+  going back to re-read never moves it backwards.
+- Arabic now uses the bundled Scheherazade New font, designed for
+  Quran text with clear, separated diacritics, instead of the
+  hard-to-read system font.
+- New dua card in Explore: a short daily dua for your mother,
+  asking Allah to bless her life, with transliteration, Bengali
+  and English meaning, why it matters, and when to say it.
+
 ## [1.0.13] — 2026-12-26 · Dua, resume fix, new look
 
 - Continue now resumes at the furthest ayah you reached, and ayahs

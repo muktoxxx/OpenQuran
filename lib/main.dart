@@ -130,97 +130,99 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: ContentColumn(
           maxWidth: 560,
           child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const SizedBox(height: 24),
-            const Center(child: MihrabMark(size: 72)),
-            const SizedBox(height: 16),
-            Text(
-              'OpenQuran Habit',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Build a daily Quran habit. Free and open source, '
-              'no ads, no paywall, no tracking, no account.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 32),
-            Text(
-              'Your daily goal',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Choose a goal you can keep even on a busy day. '
-              'You can change it any time.',
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              children: [
-                for (final g in [5, 10, 20, 50])
-                  ChoiceChip(
-                    label: Text('$g verses/day'),
-                    selected: _goal == g,
-                    onSelected: (_) => setState(() => _goal = g),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 28),
-            Text(
-              'Daily reminder',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.alarm),
-              title: Text(_reminder.format(context)),
-              subtitle: const Text('A gentle nudge, scheduled on your device'),
-              trailing: OutlinedButton(
-                onPressed: _pickTime,
-                child: const Text('Change'),
+            padding: const EdgeInsets.all(24),
+            children: [
+              const SizedBox(height: 24),
+              const Center(child: MihrabMark(size: 72)),
+              const SizedBox(height: 16),
+              Text(
+                'OpenQuran Habit',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
-            ),
-            const SizedBox(height: 28),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Your contract',
-                      style: Theme.of(context).textTheme.titleMedium,
+              const SizedBox(height: 8),
+              const Text(
+                'Build a daily Quran habit. Free and open source, '
+                'no ads, no paywall, no tracking, no account.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 32),
+              Text(
+                'Your daily goal',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Choose a goal you can keep even on a busy day. '
+                'You can change it any time.',
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                children: [
+                  for (final g in [5, 10, 20, 50])
+                    ChoiceChip(
+                      label: Text('$g verses/day'),
+                      selected: _goal == g,
+                      onSelected: (_) => setState(() => _goal = g),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '“I will read $_goal verses of the Quran every day, '
-                      'for the sake of Allah, and I will be kind to myself '
-                      'on the days I fall short, then begin again.”',
-                    ),
-                    const SizedBox(height: 12),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('I accept this goal'),
-                      value: _accepted,
-                      onChanged: (v) => setState(() => _accepted = v ?? false),
-                    ),
-                  ],
+                ],
+              ),
+              const SizedBox(height: 28),
+              Text(
+                'Daily reminder',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.alarm),
+                title: Text(_reminder.format(context)),
+                subtitle:
+                    const Text('A gentle nudge, scheduled on your device'),
+                trailing: OutlinedButton(
+                  onPressed: _pickTime,
+                  child: const Text('Change'),
                 ),
               ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _accepted ? _start : null,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 14),
-                child: Text('Begin reading'),
+              const SizedBox(height: 28),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Your contract',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '“I will read $_goal verses of the Quran every day, '
+                        'for the sake of Allah, and I will be kind to myself '
+                        'on the days I fall short, then begin again.”',
+                      ),
+                      const SizedBox(height: 12),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('I accept this goal'),
+                        value: _accepted,
+                        onChanged: (v) =>
+                            setState(() => _accepted = v ?? false),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _accepted ? _start : null,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Text('Begin reading'),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -253,7 +255,7 @@ class _AppShellState extends State<AppShell> {
       ),
       ReadScreen(store: store, api: api),
       MushafScreen(store: store),
-      ExploreScreen(store: store),
+      ExploreScreen(store: store, api: api),
       CircleScreen(store: store),
       SearchScreen(store: store, api: api),
       BookmarksScreen(store: store, api: api),
@@ -261,24 +263,25 @@ class _AppShellState extends State<AppShell> {
     ];
     const titles = [
       'Home',
-      'Read',
+      'Reading',
       'Mushaf',
       'Explore',
-      'Circle',
+      'Leaderboard',
       'Search',
       'Saved',
       'Settings',
     ];
-    // One destination set, two designed shells: bottom bar on phone,
-    // navigation rail on tablet widths (antislop-layoutmobile: the
-    // middle band is a real state, not a stretched phone). Selected
+    // Two designed shells: the phone bottom bar carries five
+    // destinations (Home, Reading, Explore, Leaderboard, Settings);
+    // Mushaf, Search and Saved stay reachable as pushed screens from
+    // Home and Explore. The tablet rail keeps all eight. Selected
     // state is shape (filled icon) plus label, never color alone.
     const destinations = <({IconData icon, IconData selected, String label})>[
       (icon: Icons.home_outlined, selected: Icons.home, label: 'Home'),
       (
         icon: Icons.menu_book_outlined,
         selected: Icons.menu_book,
-        label: 'Read',
+        label: 'Reading',
       ),
       (icon: Icons.book_outlined, selected: Icons.book, label: 'Mushaf'),
       (
@@ -286,7 +289,11 @@ class _AppShellState extends State<AppShell> {
         selected: Icons.diamond,
         label: 'Explore',
       ),
-      (icon: Icons.groups_outlined, selected: Icons.groups, label: 'Circle'),
+      (
+        icon: Icons.emoji_events_outlined,
+        selected: Icons.emoji_events,
+        label: 'Leaderboard',
+      ),
       (icon: Icons.search, selected: Icons.search, label: 'Search'),
       (
         icon: Icons.bookmark_border,
@@ -300,6 +307,12 @@ class _AppShellState extends State<AppShell> {
       ),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 840;
+    // Phone destinations map onto the full page list above.
+    const phonePages = [0, 1, 3, 4, 7];
+    final phoneIndex = phonePages.indexOf(_index);
+    // A rail-only page (Mushaf/Search/Saved) selected before shrinking
+    // to phone width highlights Explore, its parent entry point.
+    final phoneSelected = phoneIndex >= 0 ? phoneIndex : 2;
     final body = AnimatedBuilder(
       animation: store,
       builder: (context, _) => IndexedStack(index: _index, children: pages),
@@ -355,15 +368,16 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: wide
           ? null
           : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              selectedIndex: phoneSelected,
+              onDestinationSelected: (i) =>
+                  setState(() => _index = phonePages[i]),
               destinations: [
-                for (final d in destinations)
+                for (final page in phonePages)
                   NavigationDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selected),
-                    label: d.label,
-                    tooltip: d.label,
+                    icon: Icon(destinations[page].icon),
+                    selectedIcon: Icon(destinations[page].selected),
+                    label: destinations[page].label,
+                    tooltip: destinations[page].label,
                   ),
               ],
             ),

@@ -2,6 +2,17 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.13] — 2026-12-26 · Dua, resume fix, new look
+
+- Continue now resumes at the furthest ayah you reached, and ayahs
+  up to it count as read immediately, instead of reopening several
+  ayahs back.
+- New dua card in Explore: the dua between the two prostrations,
+  with transliteration, Bengali and English meaning, why it matters,
+  when to say it, and its source.
+- New black, purple and mint look with a gradient goal card, week
+  circles, outlined stat tiles and a five-tab phone bar.
+
 ## [1.0.12] — 2026-12-18 · Reading position
 
 - Regular reading now saves your place automatically as you scroll,

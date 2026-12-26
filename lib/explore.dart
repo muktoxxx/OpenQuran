@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'api.dart';
 import 'backend.dart';
+import 'bookmarks_ui.dart';
+import 'dua.dart';
+import 'mushaf.dart';
+import 'read.dart';
 import 'state.dart';
 import 'theme.dart';
 
@@ -68,69 +73,135 @@ const List<Gem> kGems = [
 ];
 
 class ExploreScreen extends StatelessWidget {
-  const ExploreScreen({super.key, required this.store});
+  const ExploreScreen({super.key, required this.store, required this.api});
 
   final AppStore store;
+  final QuranApi api;
 
   @override
   Widget build(BuildContext context) {
     return ContentColumn(
       child: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-      children: [
-        Text('Explore', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 4),
-        Text(
-          BackendService.instance.isSignedIn
-              ? 'Short original reflections, challenges and your reading '
-                  'circle. You are signed in, so gem likes/comments and '
-                  'challenge joins sync to your account.'
-              : 'Short original reflections, challenges and your reading '
-                  'circle. Likes, comments and circle data stay on this '
-                  'device unless you sign in under Settings → Account.',
-        ),
-        const SizedBox(height: 16),
-        Text('Gems', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        for (final gem in kGems) _GemCard(store: store, gem: gem),
-        const SizedBox(height: 16),
-        Text('Challenges', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        _ChallengeCard(
-          store: store,
-          id: 'challenge-7',
-          title: '7-Day Consistency',
-          description: 'Meet your daily verse goal on 7 days.',
-          windowDays: 7,
-        ),
-        _ChallengeCard(
-          store: store,
-          id: 'challenge-30',
-          title: '30-Day Journey',
-          description: 'Meet your daily verse goal across a 30-day window.',
-          windowDays: 30,
-        ),
-        _ChallengeCard(
-          store: store,
-          id: 'challenge-ramadan',
-          title: 'Ramadan Mode (30 days)',
-          description:
-              'A month of daily reading with your goal. Join when Ramadan '
-              'begins, or any month you want to make special.',
-          windowDays: 30,
-          ramadan: true,
-        ),
-      ],
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+        children: [
+          Text('Explore', style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 4),
+          Text(
+            BackendService.instance.isSignedIn
+                ? 'Short original reflections, challenges and your reading '
+                    'circle. You are signed in, so gem likes/comments and '
+                    'challenge joins sync to your account.'
+                : 'Short original reflections, challenges and your reading '
+                    'circle. Likes, comments and circle data stay on this '
+                    'device unless you sign in under Settings → Account.',
+          ),
+          const SizedBox(height: 16),
+          const DuaEntryCard(),
+          const SizedBox(height: 16),
+          // Mushaf / Search / Saved are off the phone nav bar; Explore is
+          // their home, as gradient entry cards (also on Home).
+          _ExploreAccess(
+            gradient: OqGradients.exploreAt(0),
+            icon: Icons.book_outlined,
+            title: 'Mushaf',
+            subtitle: 'Read page by page, as printed',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Mushaf')),
+                  body: MushafScreen(store: store),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: _ExploreAccess(
+                  gradient: OqGradients.exploreAt(2),
+                  icon: Icons.search,
+                  title: 'Search',
+                  subtitle: 'Find a word or theme',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: const Text('Search')),
+                        body: SearchScreen(store: store, api: api),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ExploreAccess(
+                  gradient: OqGradients.exploreAt(3),
+                  icon: Icons.bookmark_border,
+                  title: 'Saved',
+                  subtitle: 'Bookmarks and notes',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: const Text('Saved')),
+                        body: BookmarksScreen(store: store, api: api),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('Gems', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          for (var i = 0; i < kGems.length; i++)
+            _GemCard(store: store, gem: kGems[i], gradientIndex: i),
+          const SizedBox(height: 16),
+          Text('Challenges', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          _ChallengeCard(
+            store: store,
+            gradientIndex: 1,
+            id: 'challenge-7',
+            title: '7-Day Consistency',
+            description: 'Meet your daily verse goal on 7 days.',
+            windowDays: 7,
+          ),
+          _ChallengeCard(
+            store: store,
+            gradientIndex: 4,
+            id: 'challenge-30',
+            title: '30-Day Journey',
+            description: 'Meet your daily verse goal across a 30-day window.',
+            windowDays: 30,
+          ),
+          _ChallengeCard(
+            store: store,
+            gradientIndex: 5,
+            id: 'challenge-ramadan',
+            title: 'Ramadan Mode (30 days)',
+            description:
+                'A month of daily reading with your goal. Join when Ramadan '
+                'begins, or any month you want to make special.',
+            windowDays: 30,
+            ramadan: true,
+          ),
+        ],
       ),
     );
   }
 }
 
 class _GemCard extends StatefulWidget {
-  const _GemCard({required this.store, required this.gem});
+  const _GemCard({
+    required this.store,
+    required this.gem,
+    required this.gradientIndex,
+  });
 
   final AppStore store;
   final Gem gem;
+  final int gradientIndex;
 
   @override
   State<_GemCard> createState() => _GemCardState();
@@ -173,162 +244,178 @@ class _GemCardState extends State<_GemCard> {
     final gem = widget.gem;
     final liked = store.gemLikes.contains(gem.id);
     final comments = store.gemComments[gem.id] ?? const <String>[];
-    return Card(
-      child: Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: OqGradientCard(
+        gradient: OqGradients.exploreAt(widget.gradientIndex),
         padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(color: Colors.white),
+          child: IconTheme.merge(
+            data: const IconThemeData(color: Colors.white),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.diamond_outlined),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    gem.title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  tooltip: liked ? 'Unlike' : 'Like',
-                  icon: Icon(
-                    liked ? Icons.favorite : Icons.favorite_border,
-                    color: liked ? Colors.red : null,
-                  ),
-                  onPressed: () {
-                    store.toggleGemLike(gem.id);
-                    final likedNow = store.gemLikes.contains(gem.id);
-                    BackendService.instance
-                        .setGemLike(gem.id, likedNow)
-                        .then((_) => _loadRemote())
-                        .catchError((_) {});
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Share',
-                  icon: const Icon(Icons.share),
-                  onPressed: () => Share.share(
-                    '${gem.title}\n${gem.reference}\n\n${gem.body}\n\n'
-                    'Shared from OpenQuran Habit',
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              gem.reference,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(gem.body),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: () {
-                setState(() => _showComments = !_showComments);
-                if (_showComments && !_remoteLoaded) _loadRemote();
-              },
-              icon: const Icon(Icons.mode_comment_outlined),
-              label: Text(
-                BackendService.instance.isSignedIn
-                    ? 'Comments (${comments.length} on device'
-                        '${_remoteLikeCount == null ? '' : ' · $_remoteLikeCount likes online'})'
-                    : 'Comments (${comments.length}) — on this device',
-              ),
-            ),
-            if (_showComments) ...[
-              if (BackendService.instance.isSignedIn) ...[
-                for (final c in _remoteComments)
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.cloud_outlined),
-                    title: Text(c.body),
-                    subtitle: Text(c.displayName),
-                    trailing: c.isMine
-                        ? IconButton(
-                            tooltip: 'Delete my comment',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () async {
-                              await BackendService.instance.deleteGemComment(
-                                c.id,
-                              );
-                              await _loadRemote();
-                            },
-                          )
-                        : IconButton(
-                            tooltip: 'Report comment',
-                            icon: const Icon(Icons.flag_outlined),
-                            onPressed: () async {
-                              await BackendService.instance.reportComment(
-                                c.id,
-                                'Reported from app',
-                              );
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Thanks — reported for moderation.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                          ),
-                  ),
-                if (_remoteComments.isEmpty)
-                  const ListTile(
-                    dense: true,
-                    title: Text('No online comments yet.'),
-                  ),
-              ],
-              for (final c in comments)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.person_outline),
-                  title: Text(c),
-                ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _comment,
-                      decoration: const InputDecoration(
-                        hintText: 'Add a reflection…',
-                        border: OutlineInputBorder(),
+                Row(
+                  children: [
+                    const Icon(Icons.diamond_outlined, color: OqColors.mint),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        gem.title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(color: Colors.white),
                       ),
                     ),
+                    IconButton(
+                      tooltip: liked ? 'Unlike' : 'Like',
+                      icon: Icon(
+                        liked ? Icons.favorite : Icons.favorite_border,
+                        color: liked ? OqColors.mint : Colors.white,
+                      ),
+                      onPressed: () {
+                        store.toggleGemLike(gem.id);
+                        final likedNow = store.gemLikes.contains(gem.id);
+                        BackendService.instance
+                            .setGemLike(gem.id, likedNow)
+                            .then((_) => _loadRemote())
+                            .catchError((_) {});
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Share',
+                      icon: const Icon(Icons.share),
+                      onPressed: () => Share.share(
+                        '${gem.title}\n${gem.reference}\n\n${gem.body}\n\n'
+                        'Shared from OpenQuran Habit',
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  gem.reference,
+                  style: const TextStyle(color: OqColors.mint),
+                ),
+                const SizedBox(height: 8),
+                Text(gem.body),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: () {
+                    setState(() => _showComments = !_showComments);
+                    if (_showComments && !_remoteLoaded) _loadRemote();
+                  },
+                  icon: const Icon(Icons.mode_comment_outlined),
+                  label: Text(
+                    BackendService.instance.isSignedIn
+                        ? 'Comments (${comments.length} on device'
+                            '${_remoteLikeCount == null ? '' : ' · $_remoteLikeCount likes online'})'
+                        : 'Comments (${comments.length}) — on this device',
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () async {
-                      final text = _comment.text.trim();
-                      if (text.isEmpty) return;
-                      if (BackendService.instance.isSignedIn) {
-                        try {
-                          await BackendService.instance.postGemComment(
-                            gem.id,
-                            text,
-                          );
-                          await _loadRemote();
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('$e')),
-                            );
+                ),
+                if (_showComments) ...[
+                  if (BackendService.instance.isSignedIn) ...[
+                    for (final c in _remoteComments)
+                      ListTile(
+                        dense: true,
+                        textColor: Colors.white,
+                        iconColor: Colors.white70,
+                        leading: const Icon(Icons.cloud_outlined),
+                        title: Text(c.body),
+                        subtitle: Text(c.displayName),
+                        trailing: c.isMine
+                            ? IconButton(
+                                tooltip: 'Delete my comment',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () async {
+                                  await BackendService.instance
+                                      .deleteGemComment(
+                                    c.id,
+                                  );
+                                  await _loadRemote();
+                                },
+                              )
+                            : IconButton(
+                                tooltip: 'Report comment',
+                                icon: const Icon(Icons.flag_outlined),
+                                onPressed: () async {
+                                  await BackendService.instance.reportComment(
+                                    c.id,
+                                    'Reported from app',
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Thanks — reported for moderation.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                      ),
+                    if (_remoteComments.isEmpty)
+                      const ListTile(
+                        dense: true,
+                        textColor: Colors.white,
+                        title: Text('No online comments yet.'),
+                      ),
+                  ],
+                  for (final c in comments)
+                    ListTile(
+                      dense: true,
+                      textColor: Colors.white,
+                      iconColor: Colors.white70,
+                      leading: const Icon(Icons.person_outline),
+                      title: Text(c),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _comment,
+                          decoration: const InputDecoration(
+                            hintText: 'Add a reflection…',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () async {
+                          final text = _comment.text.trim();
+                          if (text.isEmpty) return;
+                          if (BackendService.instance.isSignedIn) {
+                            try {
+                              await BackendService.instance.postGemComment(
+                                gem.id,
+                                text,
+                              );
+                              await _loadRemote();
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('$e')),
+                                );
+                              }
+                              return;
+                            }
+                          } else {
+                            store.addGemComment(gem.id, text);
                           }
-                          return;
-                        }
-                      } else {
-                        store.addGemComment(gem.id, text);
-                      }
-                      _comment.clear();
-                    },
-                    child: const Text('Post'),
+                          _comment.clear();
+                        },
+                        child: const Text('Post'),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ],
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -338,6 +425,7 @@ class _GemCardState extends State<_GemCard> {
 class _ChallengeCard extends StatelessWidget {
   const _ChallengeCard({
     required this.store,
+    required this.gradientIndex,
     required this.id,
     required this.title,
     required this.description,
@@ -346,6 +434,7 @@ class _ChallengeCard extends StatelessWidget {
   });
 
   final AppStore store;
+  final int gradientIndex;
   final String id;
   final String title;
   final String description;
@@ -356,67 +445,151 @@ class _ChallengeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final joined = store.challenges.containsKey(id);
     final done = joined ? store.challengeGoalDays(id, windowDays) : 0;
-    return Card(
-      child: Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: OqGradientCard(
+        gradient: OqGradients.exploreAt(gradientIndex),
         padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(color: Colors.white),
+          child: IconTheme.merge(
+            data: const IconThemeData(color: Colors.white),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  ramadan
-                      ? Icons.nightlight_round
-                      : Icons.emoji_events_outlined,
+                Row(
+                  children: [
+                    Icon(
+                      ramadan
+                          ? Icons.nightlight_round
+                          : Icons.emoji_events_outlined,
+                      color: OqColors.mint,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(color: Colors.white),
+                      ),
+                    ),
+                    if (joined)
+                      TextButton(
+                        style:
+                            TextButton.styleFrom(foregroundColor: Colors.white),
+                        onPressed: () {
+                          store.leaveChallenge(id);
+                          BackendService.instance
+                              .syncChallenge(id, joined: false)
+                              .catchError((_) {});
+                        },
+                        child: const Text('Leave'),
+                      )
+                    else
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: OqColors.mint,
+                          foregroundColor: OqColors.mintDeep,
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () {
+                          store.joinChallenge(id, ramadan: ramadan);
+                          BackendService.instance
+                              .syncChallenge(
+                                id,
+                                joined: true,
+                                ramadan: ramadan,
+                                startedOn:
+                                    store.challenges[id]?['start'] as String?,
+                              )
+                              .catchError((_) {});
+                        },
+                        child: const Text('Join'),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium,
+                const SizedBox(height: 6),
+                Text(description),
+                if (joined) ...[
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(
+                    value: windowDays == 0
+                        ? 0
+                        : (done / windowDays).clamp(0.0, 1.0),
+                    color: OqColors.mint,
+                    backgroundColor: Colors.white24,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                ),
-                if (joined)
-                  TextButton(
-                    onPressed: () {
-                      store.leaveChallenge(id);
-                      BackendService.instance
-                          .syncChallenge(id, joined: false)
-                          .catchError((_) {});
-                    },
-                    child: const Text('Leave'),
-                  )
-                else
-                  FilledButton(
-                    onPressed: () {
-                      store.joinChallenge(id, ramadan: ramadan);
-                      BackendService.instance
-                          .syncChallenge(
-                            id,
-                            joined: true,
-                            ramadan: ramadan,
-                            startedOn:
-                                store.challenges[id]?['start'] as String?,
-                          )
-                          .catchError((_) {});
-                    },
-                    child: const Text('Join'),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$done of $windowDays goal days · started ${store.challenges[id]!['start']}',
                   ),
+                ],
               ],
             ),
-            const SizedBox(height: 6),
-            Text(description),
-            if (joined) ...[
-              const SizedBox(height: 12),
-              LinearProgressIndicator(
-                value:
-                    windowDays == 0 ? 0 : (done / windowDays).clamp(0.0, 1.0),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Gradient entry card to a pushed screen (Mushaf / Search / Saved).
+class _ExploreAccess extends StatelessWidget {
+  const _ExploreAccess({
+    required this.gradient,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final LinearGradient gradient;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: OqGradientCard(
+        gradient: gradient,
+        onTap: onTap,
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                color: Colors.white24,
+                shape: BoxShape.circle,
               ),
-              const SizedBox(height: 6),
-              Text(
-                '$done of $windowDays goal days · started ${store.challenges[id]!['start']}',
+              child: Icon(icon, color: Colors.white),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                        ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ],
               ),
-            ],
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white70),
           ],
         ),
       ),
@@ -460,122 +633,126 @@ class _CircleScreenState extends State<CircleScreen> {
       );
     return ContentColumn(
       child: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-      children: [
-        Text(
-          'Reading circle',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          BackendService.instance.isSignedIn
-              ? 'Online circles below are private to their members. '
-                  'The local circle further down stays on this device.'
-              : 'A private family/friends leaderboard stored on this '
-                  'device. Sign in under Settings → Account for online '
-                  'circles that sync across devices — optional, always.',
-        ),
-        const SizedBox(height: 16),
-        if (BackendService.instance.isConfigured) _OnlineCircles(store: store),
-        const SizedBox(height: 16),
-        Card(
-          child: Column(
-            children: [
-              for (var i = 0; i < members.length; i++)
-                ListTile(
-                  leading: CircleAvatar(child: Text('${i + 1}')),
-                  title: Text('${members[i]['name']}'),
-                  subtitle: Text(
-                    '${members[i]['weekVerses']} verses this week · ${members[i]['verses']} total',
-                  ),
-                  trailing: members[i]['you'] == true
-                      ? const Chip(label: Text('You'))
-                      : Wrap(
-                          spacing: 4,
-                          children: [
-                            IconButton(
-                              tooltip: 'Add a verse',
-                              icon: const Icon(Icons.add),
-                              onPressed: () {
-                                final index = store.circle.indexOf(members[i]);
-                                if (index >= 0) store.buddyAddVerse(index);
-                              },
-                            ),
-                            IconButton(
-                              tooltip: 'Remove',
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () {
-                                final index = store.circle.indexOf(members[i]);
-                                if (index >= 0) store.removeBuddy(index);
-                              },
-                            ),
-                          ],
-                        ),
-                ),
-            ],
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+        children: [
+          Text(
+            'Leaderboard',
+            style: Theme.of(context).textTheme.headlineMedium,
           ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _name,
-                decoration: const InputDecoration(
-                  hintText: 'Add a family member or friend…',
-                  border: OutlineInputBorder(),
-                ),
-                onSubmitted: (v) {
-                  store.addBuddy(v);
-                  _name.clear();
-                },
-              ),
-            ),
-            const SizedBox(width: 10),
-            FilledButton(
-              onPressed: () {
-                store.addBuddy(_name.text);
-                _name.clear();
-              },
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: () => Share.share(
-            'Join my Quran reading circle on OpenQuran Habit — '
-            'a free, open-source daily Quran habit app with no ads and no paywall. '
-            'My goal is ${store.goal} verses a day. Let\'s keep each other consistent!',
+          const SizedBox(height: 4),
+          Text(
+            BackendService.instance.isSignedIn
+                ? 'Online circles below are private to their members. '
+                    'The local circle further down stays on this device.'
+                : 'A private family/friends leaderboard stored on this '
+                    'device. Sign in under Settings → Account for online '
+                    'circles that sync across devices — optional, always.',
           ),
-          icon: const Icon(Icons.group_add_outlined),
-          label: const Text('Invite a buddy'),
-        ),
-        const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+          const SizedBox(height: 16),
+          if (BackendService.instance.isConfigured)
+            _OnlineCircles(store: store),
+          const SizedBox(height: 16),
+          Card(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Levels', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                for (final level in kLevels)
+                for (var i = 0; i < members.length; i++)
                   ListTile(
-                    dense: true,
-                    leading: Icon(
-                      store.totalVerses >= (level[0] as int)
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
+                    leading: CircleAvatar(child: Text('${i + 1}')),
+                    title: Text('${members[i]['name']}'),
+                    subtitle: Text(
+                      '${members[i]['weekVerses']} verses this week · ${members[i]['verses']} total',
                     ),
-                    title: Text(level[1] as String),
-                    trailing: Text('${level[0]} verses'),
+                    trailing: members[i]['you'] == true
+                        ? const Chip(label: Text('You'))
+                        : Wrap(
+                            spacing: 4,
+                            children: [
+                              IconButton(
+                                tooltip: 'Add a verse',
+                                icon: const Icon(Icons.add),
+                                onPressed: () {
+                                  final index =
+                                      store.circle.indexOf(members[i]);
+                                  if (index >= 0) store.buddyAddVerse(index);
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'Remove',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () {
+                                  final index =
+                                      store.circle.indexOf(members[i]);
+                                  if (index >= 0) store.removeBuddy(index);
+                                },
+                              ),
+                            ],
+                          ),
                   ),
               ],
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _name,
+                  decoration: const InputDecoration(
+                    hintText: 'Add a family member or friend…',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (v) {
+                    store.addBuddy(v);
+                    _name.clear();
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton(
+                onPressed: () {
+                  store.addBuddy(_name.text);
+                  _name.clear();
+                },
+                child: const Text('Add'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => Share.share(
+              'Join my Quran reading circle on OpenQuran Habit — '
+              'a free, open-source daily Quran habit app with no ads and no paywall. '
+              'My goal is ${store.goal} verses a day. Let\'s keep each other consistent!',
+            ),
+            icon: const Icon(Icons.group_add_outlined),
+            label: const Text('Invite a buddy'),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Levels',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  for (final level in kLevels)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        store.totalVerses >= (level[0] as int)
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                      ),
+                      title: Text(level[1] as String),
+                      trailing: Text('${level[0]} verses'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

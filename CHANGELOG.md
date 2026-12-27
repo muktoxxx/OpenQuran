@@ -2,6 +2,15 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.15] — 2026-12-27 · Verse count fix
+
+- Verse counting fixed: I'm Done and Next surah no longer count
+  ayahs before where you started reading in that surah. The ayah
+  you finish on still counts when you tap I'm Done or Next surah.
+  Re-reading an ayah on a new day counts toward that day's goal,
+  week and hasanat again, while your total verses read still
+  counts each ayah once.
+
 ## [1.0.14] — 2026-12-26 · One-ayah reader, readable Arabic
 
 - Reading is now one ayah at a time on a card, with Previous,

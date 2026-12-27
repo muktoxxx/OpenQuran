@@ -426,9 +426,11 @@ class _ReaderScreenState extends State<ReaderScreen>
   /// the surah). Then leave the reader.
   void _done() {
     if (!widget.freeMode && _ayahs.isNotEmpty) {
-      for (var i = 0; i <= _furthest && i < _ayahs.length; i++) {
-        _passedGlobals.add(_ayahs[i].global);
-      }
+      // Ayahs before the furthest were already added as the reader
+      // advanced past them; only the furthest ayah itself is new.
+      // Counting from the start of the surah would credit ayahs
+      // that were never opened in this session.
+      _passedGlobals.add(_ayahs[_furthest.clamp(0, _ayahs.length - 1)].global);
       final resume = _furthest + 1 < _ayahs.length ? _furthest + 1 : _furthest;
       _doneResumeIndex = resume;
       _flushProgress(resumeIndex: resume);
@@ -921,9 +923,10 @@ class _ReaderScreenState extends State<ReaderScreen>
   /// alone does not overwrite the place.
   void _doneNextSurah() {
     if (!widget.freeMode && _ayahs.isNotEmpty) {
-      for (var i = 0; i < _ayahs.length; i++) {
-        _passedGlobals.add(_ayahs[i].global);
-      }
+      // Only ayahs advanced past this session plus the last ayah
+      // count; opening the last ayah directly must not credit the
+      // whole surah.
+      _passedGlobals.add(_ayahs.last.global);
       _flushProgress(resumeIndex: _ayahs.length - 1);
     }
     Navigator.of(context).pushReplacement(

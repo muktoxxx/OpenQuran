@@ -68,7 +68,9 @@ class DayStats {
     this.hasanat = 0,
     this.bonus = 0,
     List<int>? pages,
-  }) : pages = pages ?? <int>[];
+    Set<int>? readGlobals,
+  })  : pages = pages ?? <int>[],
+        readGlobals = readGlobals ?? <int>{};
 
   int verses;
   int seconds;
@@ -76,12 +78,18 @@ class DayStats {
   int bonus;
   List<int> pages;
 
+  /// Ayahs counted toward this day. An ayah counts once per day:
+  /// re-reading it tomorrow counts toward tomorrow's goal again,
+  /// while total progress ([AppStore.readAyahs]) stays unique.
+  Set<int> readGlobals;
+
   Map<String, dynamic> toJson() => {
         'verses': verses,
         'seconds': seconds,
         'hasanat': hasanat,
         'bonus': bonus,
         'pages': pages,
+        'readGlobals': readGlobals.toList(),
       };
 
   factory DayStats.fromJson(Map<String, dynamic> j) => DayStats(
@@ -92,6 +100,9 @@ class DayStats {
         pages: ((j['pages'] as List?) ?? const [])
             .map((e) => (e as num).toInt())
             .toList(),
+        readGlobals: ((j['readGlobals'] as List?) ?? const [])
+            .map((e) => (e as num).toInt())
+            .toSet(),
       );
 }
 
@@ -349,6 +360,19 @@ class AppStore extends ChangeNotifier {
     readAyahs = ((j['readAyahs'] as List?) ?? const [])
         .map((e) => (e as num).toInt())
         .toSet();
+    // Legacy data (before per-day ayah sets): today's counted ayahs
+    // are unknown, so seed today with every ayah already read.
+    // Today's verses/hasanat numbers are left as stored (not
+    // inflated); the seed only stops an ayah read before the update
+    // counting again today, at the cost of not counting a re-read
+    // of an older ayah on update day. New ayahs still count today,
+    // and from tomorrow re-reading counts normally.
+    final rawToday = (j['byDate'] as Map?)?[dayKey(DateTime.now())];
+    if (rawToday is Map &&
+        rawToday['readGlobals'] == null &&
+        ((rawToday['verses'] as num?)?.toInt() ?? 0) > 0) {
+      byDate[dayKey(DateTime.now())]?.readGlobals = {...readAyahs};
+    }
     bookmarks = parseBookmarks(j['bookmarks'] as Map?);
     bookmarkCollections = ((j['bookmarkCollections'] as List?) ?? const [])
         .map((e) => '$e'.trim())
@@ -423,16 +447,23 @@ class AppStore extends ChangeNotifier {
   }) {
     final day = _todayStats();
     final estimate = hasanatEstimate(arabic);
-    if (readAyahs.contains(global)) {
-      if (onlyAdd) return true;
+    if (readAyahs.contains(global) && !onlyAdd) {
       readAyahs.remove(global);
-      day.verses = (day.verses - 1).clamp(0, 1 << 30);
-      day.hasanat = (day.hasanat - estimate).clamp(0, 1 << 30);
-      activityListener?.call(ayahsDelta: -1);
+      if (day.readGlobals.remove(global)) {
+        day.verses = (day.verses - 1).clamp(0, 1 << 30);
+        day.hasanat = (day.hasanat - estimate).clamp(0, 1 << 30);
+        activityListener?.call(ayahsDelta: -1);
+      }
       _changed();
       return false;
     }
     readAyahs.add(global);
+    if (!day.readGlobals.add(global)) {
+      // Already counted toward today (e.g. merged from a backup);
+      // total progress may still have changed, so persist it.
+      _changed();
+      return true;
+    }
     day.verses += 1;
     day.hasanat += estimate;
     if (page != null && !day.pages.contains(page)) day.pages.add(page);
@@ -477,9 +508,14 @@ class AppStore extends ChangeNotifier {
   }) {
     final day = _todayStats();
     var added = 0;
+    var totalChanged = false;
     final newPages = <int>[];
     for (final a in passedAyahs) {
-      if (!readAyahs.add(a.global)) continue;
+      // Total progress is unique-ever; today's count is once per
+      // day, so re-reading an ayah on a later day counts toward
+      // that day's goal, week and hasanat again.
+      if (readAyahs.add(a.global)) totalChanged = true;
+      if (!day.readGlobals.add(a.global)) continue;
       added++;
       day.verses += 1;
       day.hasanat += hasanatEstimate(a.arabic);
@@ -491,7 +527,7 @@ class AppStore extends ChangeNotifier {
     final moved = lastRead?['surah'] != surah ||
         lastRead?['ayah'] != ayah ||
         lastRead?['name'] != name;
-    if (added == 0 && !moved) return;
+    if (added == 0 && !moved && !totalChanged) return;
     lastRead = {'surah': surah, 'ayah': ayah, 'name': name};
     if (added > 0) {
       activityListener?.call(

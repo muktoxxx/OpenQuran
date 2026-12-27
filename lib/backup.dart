@@ -259,12 +259,22 @@ Map<String, dynamic> mergePayloads(
       ...((b['pages'] as List?) ?? const []).map((e) => (e as num).toInt()),
     }.toList()
       ..sort();
+    final readGlobals = <int>{
+      ...((a['readGlobals'] as List?) ?? const [])
+          .map((e) => (e as num).toInt()),
+      ...((b['readGlobals'] as List?) ?? const [])
+          .map((e) => (e as num).toInt()),
+    }.toList()
+      ..sort();
+    final mergedVerses = maxField('verses');
     byDate[day] = {
-      'verses': maxField('verses'),
+      'verses':
+          mergedVerses > readGlobals.length ? mergedVerses : readGlobals.length,
       'seconds': maxField('seconds'),
       'hasanat': maxField('hasanat'),
       'bonus': maxField('bonus'),
       'pages': pages,
+      'readGlobals': readGlobals,
     };
   }
 

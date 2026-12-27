@@ -48,8 +48,9 @@ void main() {
   Future<void> pumpReader(
     WidgetTester tester,
     AppStore store,
-    int initialAyah,
-  ) async {
+    int initialAyah, {
+    bool freeMode = false,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: oqTheme(Brightness.dark),
@@ -58,6 +59,7 @@ void main() {
           api: FakeApi(),
           surah: 26,
           initialAyah: initialAyah,
+          freeMode: freeMode,
         ),
       ),
     );
@@ -97,6 +99,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.lastRead?['ayah'], 16);
       expect(store.readAyahs.contains(3015), isTrue);
+      // Verse count: only the ayahs read in this session (14 and 15)
+      // count. Done must not count ayahs 1-13 of the surah that were
+      // never opened.
+      expect(store.today.verses, 2);
+      expect(store.totalVerses, 2);
 
       // Reopen via Continue: lands on 16, never backwards. Unmount
       // first so this is a fresh reader, like a new route push.
@@ -119,6 +126,50 @@ void main() {
     expect(find.text('12/227'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back).first);
     await tester.pumpAndSettle();
+    expect(store.lastRead?['ayah'], 14);
+    // Leaving without advancing counts nothing: opening and
+    // re-reading earlier ayahs is not credited.
+    expect(store.today.verses, 0);
+    expect(store.totalVerses, 0);
+  });
+
+  testWidgets("I'm Done at session start counts only that ayah",
+      (tester) async {
+    final store = AppStore();
+    store.setLastRead(26, 14, 'Ash-Shuara');
+    await pumpReader(tester, store, 14);
+    await tester.tap(find.text("I'm Done"));
+    await tester.pumpAndSettle();
+    // The ayah finished on counts; ayahs 1-13 before the start
+    // of the session do not.
+    expect(store.today.verses, 1);
+    expect(store.totalVerses, 1);
+    expect(store.readAyahs, {3014});
+    expect(store.lastRead?['ayah'], 15);
+  });
+
+  testWidgets('Next surah from last ayah counts only that ayah',
+      (tester) async {
+    final store = AppStore();
+    await pumpReader(tester, store, 227);
+    expect(find.text('227/227'), findsOneWidget);
+    await tester.tap(find.text('Next surah'));
+    await tester.pumpAndSettle();
+    expect(store.today.verses, 1);
+    expect(store.totalVerses, 1);
+    expect(store.readAyahs, {3227});
+  });
+
+  testWidgets("free reading I'm Done counts nothing", (tester) async {
+    final store = AppStore();
+    store.setLastRead(26, 14, 'Ash-Shuara');
+    await pumpReader(tester, store, 14, freeMode: true);
+    await tester.tap(find.byIcon(Icons.arrow_forward));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("I'm Done"));
+    await tester.pumpAndSettle();
+    expect(store.today.verses, 0);
+    expect(store.totalVerses, 0);
     expect(store.lastRead?['ayah'], 14);
   });
 }

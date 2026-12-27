@@ -132,6 +132,51 @@ void main() {
       expect((merged['byDate'] as Map).containsKey('2026-12-11'), isTrue);
     });
 
+    test('merge unions per-day readGlobals, verses never drops', () {
+      Map<String, dynamic> payload(Map<String, dynamic> day) => {
+            'byDate': {'2026-12-10': day},
+            'readAyahs': <int>[],
+          };
+      // New + new, disjoint ayahs same day: union counts both,
+      // even though each side's verses field is only 1.
+      var merged = mergePayloads(
+        payload({
+          'verses': 1,
+          'pages': <int>[],
+          'readGlobals': [8],
+        }),
+        payload({
+          'verses': 1,
+          'pages': <int>[],
+          'readGlobals': [9],
+        }),
+      );
+      var day = (merged['byDate'] as Map)['2026-12-10'] as Map;
+      expect(day['readGlobals'], [8, 9]);
+      expect(day['verses'], 2);
+      // Old backup (no readGlobals, verses 5) + new (2 ayahs):
+      // verses keeps the higher stored number, set is kept.
+      merged = mergePayloads(
+        payload({'verses': 5, 'pages': <int>[]}),
+        payload({
+          'verses': 2,
+          'pages': <int>[],
+          'readGlobals': [8, 9],
+        }),
+      );
+      day = (merged['byDate'] as Map)['2026-12-10'] as Map;
+      expect(day['verses'], 5);
+      expect(day['readGlobals'], [8, 9]);
+      // Old + old: no readGlobals on either side, max verses wins.
+      merged = mergePayloads(
+        payload({'verses': 3, 'pages': <int>[]}),
+        payload({'verses': 7, 'pages': <int>[]}),
+      );
+      day = (merged['byDate'] as Map)['2026-12-10'] as Map;
+      expect(day['verses'], 7);
+      expect(day['readGlobals'], <int>[]);
+    });
+
     test('merged payload imports into AppStore', () {
       final store = AppStore();
       store.importJson(samplePayload(), notify: false);

@@ -9,6 +9,7 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'bookmarks_ui.dart';
 import 'free_reading.dart';
+import 'mushaf.dart' show ReadingSecondsAccumulator, ReadingSurfaceGate;
 import 'starting_point.dart';
 import 'state.dart';
 import 'theme.dart';
@@ -322,7 +323,16 @@ class _ReaderScreenState extends State<ReaderScreen>
   late final PageController _pages;
   StreamSubscription<PlayerState>? _playerSub;
   Timer? _timer;
+  final _seconds = ReadingSecondsAccumulator();
+  final _surface = ReadingSurfaceGate.claim();
+  int _refreshGeneration = 0;
+  bool _foreground = true;
   List<Ayah> _ayahs = const [];
+
+  /// Ayahs rebuilt by the background editions refresh (transliteration
+  /// / non-bundled translation) once it lands; bundled text shows
+  /// first and never waits on the network.
+  List<Ayah>? _refreshedAyahs;
   SurahMeta? _meta;
   int? _playingGlobal;
   bool _repeat = false;
@@ -344,11 +354,11 @@ class _ReaderScreenState extends State<ReaderScreen>
   @override
   void initState() {
     super.initState();
-    _index = widget.initialAyah - 1;
+    _index = widget.initialAyah < 1 ? 0 : widget.initialAyah - 1;
     _furthest = _index;
     _pages = PageController(initialPage: _index);
     WidgetsBinding.instance.addObserver(this);
-    _data = widget.api.fetchSurah(widget.surah, widget.store.translation);
+    _data = _loadSurah();
     _playerSub = _player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
         _onAyahFinished();
@@ -356,16 +366,57 @@ class _ReaderScreenState extends State<ReaderScreen>
     });
     if (!widget.freeMode) {
       _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-        widget.store.addReadingSeconds(5);
+        final flush = _seconds.tick(
+          visible: ReadingSurfaceGate.isTop(_surface),
+          foreground: _foreground,
+        );
+        if (flush > 0) widget.store.addReadingSeconds(flush);
       });
+    }
+  }
+
+  /// Bundled/cache-first load, then a background refresh fills in
+  /// transliteration (or a non-bundled translation) when it arrives.
+  Future<({SurahMeta meta, List<Ayah> ayahs})> _loadSurah() async {
+    final data = await widget.api.fetchSurah(
+      widget.surah,
+      widget.store.translation,
+      includeTranslit: widget.store.showTranslit,
+    );
+    unawaited(_refreshEditions());
+    return data;
+  }
+
+  Future<void> _refreshEditions() async {
+    // Only the latest refresh may swap text in: toggling
+    // transliteration on while an earlier fetch is in flight
+    // supersedes it, so a stale response cannot land afterwards.
+    final generation = ++_refreshGeneration;
+    final refreshed = await widget.api.refreshSurah(
+      widget.surah,
+      widget.store.translation,
+      includeTranslit: widget.store.showTranslit,
+    );
+    if (!mounted || refreshed == null || generation != _refreshGeneration) {
+      return;
+    }
+    setState(() => _refreshedAyahs = refreshed.ayahs);
+  }
+
+  void _flushSeconds() {
+    final flush = _seconds.flush();
+    if (flush > 0 && !widget.freeMode) {
+      widget.store.addReadingSeconds(flush);
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
+      _flushSeconds();
       _flushProgress();
     }
   }
@@ -466,6 +517,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       });
     }
     _timer?.cancel();
+    ReadingSurfaceGate.release(_surface);
+    _flushSeconds();
     _playerSub?.cancel();
     _player.dispose();
     _pages.dispose();
@@ -589,6 +642,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                 onChanged: (v) {
                   store.updateSettings(showTranslit: v);
                   setSheetState(() {});
+                  if (v) unawaited(_refreshEditions());
                 },
               ),
               SwitchListTile(
@@ -636,17 +690,14 @@ class _ReaderScreenState extends State<ReaderScreen>
                   title: 'This surah could not load',
                   body: 'Check your connection, then try again.',
                   actionLabel: 'Try again',
-                  onAction: () => setState(
-                    () => _data = widget.api
-                        .fetchSurah(widget.surah, widget.store.translation),
-                  ),
+                  onAction: () => setState(() => _data = _loadSurah()),
                 );
               }
               if (!snapshot.hasData) {
                 return const _LoadingMessage('Loading surah…');
               }
               _meta = snapshot.data!.meta;
-              _ayahs = snapshot.data!.ayahs;
+              _ayahs = _refreshedAyahs ?? snapshot.data!.ayahs;
               if (_ayahs.isEmpty) {
                 return const _StateMessage(
                   icon: Icons.menu_book_outlined,

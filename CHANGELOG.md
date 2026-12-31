@@ -2,6 +2,25 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.16] — 2026-12-29 · Data-integrity fixes
+
+- Continue never moves backwards: opening an earlier surah, search
+  result or bookmark in regular reading and leaving no longer
+  rewinds your saved place. Only advancing past it, setting a
+  starting point, or "Continue from here" moves the place.
+- Offline reading opens without waiting for the network: bundled
+  Arabic and Bengali no longer wait for the transliteration
+  download. Transliteration fills in when it arrives, comes from
+  cache when available, and is not fetched at all when switched
+  off. A translation that is not bundled and not yet cached still
+  needs a connection the first time.
+- Reading time counts only while the reader or Mushaf page is
+  actually on screen and the app is in the foreground.
+- Safer data handling: a corrupt saved document is quarantined
+  instead of silently wiped, restoring a backup validates
+  everything before applying anything (a bad backup changes
+  nothing), and merging an older backup never rewinds your place.
+
 ## [1.0.15] — 2026-12-27 · Verse count fix
 
 - Verse counting fixed: I'm Done and Next surah no longer count

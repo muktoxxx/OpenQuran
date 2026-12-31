@@ -25,31 +25,105 @@ String mushafPageUrl({
   return 'https://cdn.jsdelivr.net/gh/SakinaDevGroup/$repo@main/$theme/p$page.png';
 }
 
+/// Batches reading-time ticks: only visible, foregrounded ticks
+/// count, and seconds are handed back for persistence in 30-second
+/// batches (plus a final [flush]) instead of a full state save
+/// every 5 seconds.
+class ReadingSecondsAccumulator {
+  int _pending = 0;
+
+  /// One 5-second tick. Returns seconds to persist now (0 or 30).
+  int tick({required bool visible, required bool foreground}) {
+    if (!visible || !foreground) return 0;
+    _pending += 5;
+    if (_pending < 30) return 0;
+    final out = _pending;
+    _pending = 0;
+    return out;
+  }
+
+  /// Seconds counted but not yet persisted; resets to zero.
+  int flush() {
+    final out = _pending;
+    _pending = 0;
+    return out;
+  }
+}
+
+/// Which reading surface is on top. Reader and Mushaf screens claim
+/// a token when created and release it when disposed; only the most
+/// recently claimed (topmost) surface counts reading time, so a
+/// reader pushed over the Mushaf tab (or a Mushaf pushed over a
+/// reader) never double-counts with the surface underneath.
+class ReadingSurfaceGate {
+  static final List<Object> _stack = [];
+
+  static Object claim() {
+    final token = Object();
+    _stack.add(token);
+    return token;
+  }
+
+  static bool isTop(Object token) =>
+      _stack.isNotEmpty && identical(_stack.last, token);
+
+  static void release(Object token) => _stack.remove(token);
+}
+
 class MushafScreen extends StatefulWidget {
-  const MushafScreen({super.key, required this.store});
+  const MushafScreen({super.key, required this.store, this.active = true});
 
   final AppStore store;
+
+  /// Whether this surface is the one on screen. The shell keeps all
+  /// tabs alive in an IndexedStack, so the tab instance passes
+  /// false while another tab is selected; pushed instances are
+  /// always active. Reading time counts only while active.
+  final bool active;
 
   @override
   State<MushafScreen> createState() => _MushafScreenState();
 }
 
-class _MushafScreenState extends State<MushafScreen> {
+class _MushafScreenState extends State<MushafScreen>
+    with WidgetsBindingObserver {
   late PageController _controller;
   Timer? _timer;
+  final _seconds = ReadingSecondsAccumulator();
+  final _surface = ReadingSurfaceGate.claim();
+  bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
     _controller = PageController(initialPage: widget.store.mushafPage - 1);
+    WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      widget.store.addReadingSeconds(5);
+      final flush = _seconds.tick(
+        visible: widget.active && ReadingSurfaceGate.isTop(_surface),
+        foreground: _foreground,
+      );
+      if (flush > 0) widget.store.addReadingSeconds(flush);
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _flushSeconds();
+  }
+
+  void _flushSeconds() {
+    final flush = _seconds.flush();
+    if (flush > 0) widget.store.addReadingSeconds(flush);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    ReadingSurfaceGate.release(_surface);
     _timer?.cancel();
+    _flushSeconds();
     _controller.dispose();
     super.dispose();
   }

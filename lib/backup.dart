@@ -20,7 +20,7 @@ import 'state.dart';
 /// A backup contains the user's progress, bookmarks and notes. Treat the
 /// file like a diary: anyone with the file can read it.
 const int kBackupSchemaVersion = 1;
-const String kAppVersion = '1.0.4';
+const String kAppVersion = '1.0.16';
 
 class BackupException implements Exception {
   BackupException(this.message);
@@ -209,6 +209,8 @@ enum RestoreMode { replace, merge }
 /// - gem comments: union, duplicates removed
 /// - goal, settings, reminder, theme: **current device wins** (restore
 ///   should not silently change how this device is set up)
+/// - last-read place: whichever side is further through the Quran;
+///   merging an older backup never rewinds Continue
 /// - onboarding: complete if either side completed it
 Map<String, dynamic> mergePayloads(
   Map<String, dynamic> current,
@@ -334,7 +336,12 @@ Map<String, dynamic> mergePayloads(
   merged['bookmarks'] = unionMap('bookmarks');
   merged['bookmarkCollections'] = unionList('bookmarkCollections');
   merged['notes'] = unionMap('notes');
-  merged['lastRead'] = incoming['lastRead'] ?? current['lastRead'];
+  final currentGlobal = lastReadGlobalOf(current['lastRead']);
+  final incomingGlobal = lastReadGlobalOf(incoming['lastRead']);
+  merged['lastRead'] = incomingGlobal != null &&
+          (currentGlobal == null || incomingGlobal > currentGlobal)
+      ? incoming['lastRead']
+      : current['lastRead'];
   merged['circle'] = circleByName.values.toList();
   final curFreezes = (current['freezesAvailable'] as num?)?.toInt() ?? 0;
   final incFreezes = (incoming['freezesAvailable'] as num?)?.toInt() ?? 0;

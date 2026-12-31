@@ -61,6 +61,49 @@ int arabicLetters(String text) =>
 /// Motivational estimate only (10 per Arabic letter). Allah knows best.
 int hasanatEstimate(String arabic) => arabicLetters(arabic) * 10;
 
+/// Ayah counts per surah, in order (standard Madani mushaf numbering).
+const List<int> kSurahAyahCounts = [
+  7, 286, 200, 176, 120, 165, 206, 75, 129, 109, // 1-10
+  123, 111, 43, 52, 99, 128, 111, 110, 98, 135, // 11-20
+  112, 78, 118, 64, 77, 227, 93, 88, 69, 60, // 21-30
+  34, 30, 73, 54, 45, 83, 182, 88, 75, 85, // 31-40
+  54, 53, 89, 59, 37, 35, 38, 29, 18, 45, // 41-50
+  60, 49, 62, 55, 78, 96, 29, 22, 24, 13, // 51-60
+  14, 11, 11, 18, 12, 12, 30, 52, 52, 44, // 61-70
+  28, 28, 20, 56, 40, 31, 50, 40, 46, 42, // 71-80
+  29, 19, 36, 25, 22, 17, 19, 26, 30, 20, // 81-90
+  15, 21, 11, 8, 8, 19, 5, 8, 8, 11, // 91-100
+  11, 8, 3, 9, 5, 4, 7, 3, 6, 3, // 101-110
+  5, 4, 5, 6, // 111-114
+];
+
+int get kTotalAyahs => kSurahAyahCounts.fold(0, (a, b) => a + b);
+
+/// Global ayah number (1..6236) for a surah:ayah reference, or null
+/// when the reference is out of range.
+int? globalAyahOrNull(int surah, int ayah) {
+  if (surah < 1 || surah > 114) return null;
+  if (ayah < 1 || ayah > kSurahAyahCounts[surah - 1]) return null;
+  var sum = ayah;
+  for (var i = 0; i < surah - 1; i++) {
+    sum += kSurahAyahCounts[i];
+  }
+  return sum;
+}
+
+/// Global ayah number (1..6236) for a valid surah:ayah reference.
+int globalAyah(int surah, int ayah) => globalAyahOrNull(surah, ayah) ?? 0;
+
+/// Global number of a stored last-read place ({surah, ayah, name}),
+/// or null when missing/invalid.
+int? lastReadGlobalOf(Object? lastRead) {
+  if (lastRead is! Map) return null;
+  final surah = (lastRead['surah'] as num?)?.toInt();
+  final ayah = (lastRead['ayah'] as num?)?.toInt();
+  if (surah == null || ayah == null) return null;
+  return globalAyahOrNull(surah, ayah);
+}
+
 class DayStats {
   DayStats({
     this.verses = 0,
@@ -92,18 +135,25 @@ class DayStats {
         'readGlobals': readGlobals.toList(),
       };
 
-  factory DayStats.fromJson(Map<String, dynamic> j) => DayStats(
-        verses: (j['verses'] as num?)?.toInt() ?? 0,
-        seconds: (j['seconds'] as num?)?.toInt() ?? 0,
-        hasanat: (j['hasanat'] as num?)?.toInt() ?? 0,
-        bonus: (j['bonus'] as num?)?.toInt() ?? 0,
-        pages: ((j['pages'] as List?) ?? const [])
-            .map((e) => (e as num).toInt())
-            .toList(),
-        readGlobals: ((j['readGlobals'] as List?) ?? const [])
-            .map((e) => (e as num).toInt())
-            .toSet(),
-      );
+  factory DayStats.fromJson(Map<String, dynamic> j) {
+    int nonNegative(String key) {
+      final v = (j[key] as num?)?.toInt() ?? 0;
+      return v < 0 ? 0 : v;
+    }
+
+    List<int> validInts(String key, int min, int max) => [
+          for (final e in (j[key] as List?) ?? const [])
+            if (e is num && e.toInt() >= min && e.toInt() <= max) e.toInt(),
+        ];
+    return DayStats(
+      verses: nonNegative('verses'),
+      seconds: nonNegative('seconds'),
+      hasanat: nonNegative('hasanat'),
+      bonus: nonNegative('bonus'),
+      pages: validInts('pages', 1, 604),
+      readGlobals: validInts('readGlobals', 1, kTotalAyahs).toSet(),
+    );
+  }
 }
 
 /// Consecutive days with reading (or a streak freeze), ending today or
@@ -221,6 +271,11 @@ typedef ReadingActivity = void Function({
 class AppStore extends ChangeNotifier {
   static const _prefsKey = 'openquran-habit-v2';
 
+  /// Prefix for quarantined copies of an unreadable stored document.
+  /// The corrupt payload is kept under a timestamped key so it is
+  /// never silently wiped by the next save.
+  static const quarantineKeyPrefix = 'openquran-habit-v2-quarantine-';
+
   bool onboarded = false;
   int goal = 10;
   Map<String, DayStats> byDate = {};
@@ -253,6 +308,10 @@ class AppStore extends ChangeNotifier {
   // Backup bookkeeping (not part of the backup payload itself).
   String? lastBackupAt; // ISO timestamp of last local/cloud backup
   String? backupReminderDismissedAt;
+
+  /// True when the stored document could not be read at startup and
+  /// was quarantined (see [quarantineKeyPrefix]) instead of wiped.
+  bool recoveredFromCorruptState = false;
 
   /// Optional listener for regular-reading activity (Omni queue).
   /// Set by main(); null in tests and when integration is unused.
@@ -298,7 +357,25 @@ class AppStore extends ChangeNotifier {
       try {
         importJson(jsonDecode(raw) as Map<String, dynamic>, notify: false);
       } catch (_) {
-        // Corrupt local data: start fresh rather than crash.
+        // Corrupt local data: quarantine the unreadable document
+        // under its own key before starting fresh, so the next save
+        // never silently wipes the only copy.
+        recoveredFromCorruptState = true;
+        final stamp = DateTime.now().toUtc().toIso8601String();
+        await prefs.setString('$quarantineKeyPrefix$stamp', raw);
+        // Cap quarantined copies at the newest three (ISO stamps
+        // sort chronologically) so repeated corrupt loads cannot
+        // accumulate copies forever.
+        final quarantined = prefs
+            .getKeys()
+            .where((k) => k.startsWith(quarantineKeyPrefix))
+            .toList()
+          ..sort();
+        if (quarantined.length > 3) {
+          for (final old in quarantined.take(quarantined.length - 3)) {
+            await prefs.remove(old);
+          }
+        }
       }
     }
     notifyListeners();
@@ -348,18 +425,47 @@ class AppStore extends ChangeNotifier {
         'backupReminderDismissedAt': backupReminderDismissedAt,
       };
 
+  /// Replace state from an exported payload, atomically: everything
+  /// is parsed and validated into locals first, and the store is
+  /// only touched once the whole payload is known good. A malformed
+  /// payload throws and leaves current state untouched (no
+  /// half-applied restore). Out-of-range numbers are clamped or
+  /// dropped; unknown translation/reciter ids fall back to defaults
+  /// so Settings controls never see an invalid value.
   void importJson(Map<String, dynamic> j, {bool notify = true}) {
-    onboarded = j['onboarded'] as bool? ?? onboarded;
-    goal = (j['goal'] as num?)?.toInt() ?? goal;
-    byDate = ((j['byDate'] as Map?) ?? const {}).map(
-      (k, v) => MapEntry(
-        '$k',
-        DayStats.fromJson(Map<String, dynamic>.from(v as Map)),
-      ),
-    );
-    readAyahs = ((j['readAyahs'] as List?) ?? const [])
-        .map((e) => (e as num).toInt())
-        .toSet();
+    Map<dynamic, dynamic> mapOrEmpty(Object? v, String field) {
+      if (v == null) return const {};
+      if (v is Map) return v;
+      throw FormatException('Invalid backup: $field is not an object');
+    }
+
+    List<dynamic> listOrEmpty(Object? v, String field) {
+      if (v == null) return const [];
+      if (v is List) return v;
+      throw FormatException('Invalid backup: $field is not a list');
+    }
+
+    int? intOrNull(Object? v) => v is num ? v.toInt() : null;
+
+    List<int> validInts(Object? v, String field, int min, int max) => [
+          for (final e in listOrEmpty(v, field))
+            if (e is num && e.toInt() >= min && e.toInt() <= max) e.toInt(),
+        ];
+
+    final newOnboarded =
+        j['onboarded'] is bool ? j['onboarded'] as bool : onboarded;
+    final rawGoal = intOrNull(j['goal']) ?? goal;
+    final newGoal = rawGoal.clamp(1, kTotalAyahs);
+    final newByDate = <String, DayStats>{};
+    for (final e in mapOrEmpty(j['byDate'], 'byDate').entries) {
+      if (e.value is! Map) {
+        throw const FormatException('Invalid backup: reading day shape');
+      }
+      newByDate['${e.key}'] =
+          DayStats.fromJson(Map<String, dynamic>.from(e.value as Map));
+    }
+    final newReadAyahs =
+        validInts(j['readAyahs'], 'readAyahs', 1, kTotalAyahs).toSet();
     // Legacy data (before per-day ayah sets): today's counted ayahs
     // are unknown, so seed today with every ayah already read.
     // Today's verses/hasanat numbers are left as stored (not
@@ -367,56 +473,132 @@ class AppStore extends ChangeNotifier {
     // counting again today, at the cost of not counting a re-read
     // of an older ayah on update day. New ayahs still count today,
     // and from tomorrow re-reading counts normally.
-    final rawToday = (j['byDate'] as Map?)?[dayKey(DateTime.now())];
+    final rawToday = mapOrEmpty(j['byDate'], 'byDate')[dayKey(DateTime.now())];
     if (rawToday is Map &&
         rawToday['readGlobals'] == null &&
         ((rawToday['verses'] as num?)?.toInt() ?? 0) > 0) {
-      byDate[dayKey(DateTime.now())]?.readGlobals = {...readAyahs};
+      newByDate[dayKey(DateTime.now())]?.readGlobals = {...newReadAyahs};
     }
-    bookmarks = parseBookmarks(j['bookmarks'] as Map?);
-    bookmarkCollections = ((j['bookmarkCollections'] as List?) ?? const [])
-        .map((e) => '$e'.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-    notes = ((j['notes'] as Map?) ?? const {}).map(
-      (k, v) => MapEntry(int.parse('$k'), '$v'),
+    final newBookmarks = parseBookmarks(
+      j['bookmarks'] == null ? null : mapOrEmpty(j['bookmarks'], 'bookmarks'),
     );
-    lastRead = j['lastRead'] == null
-        ? null
-        : Map<String, dynamic>.from(j['lastRead'] as Map);
-    circle = ((j['circle'] as List?) ?? const [])
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
-    freezesAvailable =
-        (j['freezesAvailable'] as num?)?.toInt() ?? freezesAvailable;
-    frozenDates =
-        ((j['frozenDates'] as List?) ?? const []).map((e) => '$e').toSet();
-    pausedUntil = j['pausedUntil'] as String?;
-    challenges = ((j['challenges'] as Map?) ?? const {}).map(
-      (k, v) => MapEntry('$k', Map<String, dynamic>.from(v as Map)),
-    );
-    gemLikes = ((j['gemLikes'] as List?) ?? const []).map((e) => '$e').toSet();
-    gemComments = ((j['gemComments'] as Map?) ?? const {}).map(
-      (k, v) =>
-          MapEntry('$k', ((v as List?) ?? const []).map((e) => '$e').toList()),
-    );
-    mushafPage = (j['mushafPage'] as num?)?.toInt() ?? mushafPage;
-    mushafTajweed = j['mushafTajweed'] as bool? ?? mushafTajweed;
-    mushafDarkPage = j['mushafDarkPage'] as bool? ?? mushafDarkPage;
-    readPages = ((j['readPages'] as List?) ?? const [])
-        .map((e) => (e as num).toInt())
-        .toSet();
-    final s = (j['settings'] as Map?) ?? const {};
-    translation = s['translation'] as String? ?? translation;
-    reciter = s['reciter'] as String? ?? reciter;
-    fontSize = (s['fontSize'] as num?)?.toDouble() ?? fontSize;
-    darkTheme = s['darkTheme'] as bool? ?? darkTheme;
-    showTranslit = s['showTranslit'] as bool? ?? showTranslit;
-    reminderTime = s['reminderTime'] as String? ?? reminderTime;
-    remindersEnabled = s['remindersEnabled'] as bool? ?? remindersEnabled;
-    lastBackupAt = j['lastBackupAt'] as String? ?? lastBackupAt;
-    backupReminderDismissedAt =
-        j['backupReminderDismissedAt'] as String? ?? backupReminderDismissedAt;
+    final newCollections = listOrEmpty(
+      j['bookmarkCollections'],
+      'bookmarkCollections',
+    ).map((e) => '$e'.trim()).where((e) => e.isNotEmpty).toList();
+    final newNotes = <int, String>{};
+    for (final e in mapOrEmpty(j['notes'], 'notes').entries) {
+      final global = int.tryParse('${e.key}');
+      if (global == null || global < 1 || global > kTotalAyahs) {
+        throw FormatException('Invalid backup: bad note key ${e.key}');
+      }
+      newNotes[global] = '${e.value}';
+    }
+    Map<String, dynamic>? newLastRead;
+    if (j['lastRead'] != null) {
+      final raw = mapOrEmpty(j['lastRead'], 'lastRead');
+      final surah = intOrNull(raw['surah']);
+      final ayah = intOrNull(raw['ayah']);
+      if (surah != null &&
+          ayah != null &&
+          globalAyahOrNull(surah, ayah) != null) {
+        newLastRead = {
+          'surah': surah,
+          'ayah': ayah,
+          'name': raw['name'] is String ? raw['name'] as String : '',
+        };
+      }
+    }
+    final newCircle = <Map<String, dynamic>>[
+      for (final e in listOrEmpty(j['circle'], 'circle'))
+        if (e is Map) Map<String, dynamic>.from(e),
+    ];
+    final rawFreezes = intOrNull(j['freezesAvailable']) ?? freezesAvailable;
+    final newFreezes = rawFreezes < 0 ? 0 : rawFreezes;
+    final newFrozenDates =
+        listOrEmpty(j['frozenDates'], 'frozenDates').map((e) => '$e').toSet();
+    final newPausedUntil =
+        j['pausedUntil'] is String ? j['pausedUntil'] as String : null;
+    final newChallenges = <String, Map<String, dynamic>>{
+      for (final e in mapOrEmpty(j['challenges'], 'challenges').entries)
+        if (e.value is Map)
+          '${e.key}': Map<String, dynamic>.from(e.value as Map),
+    };
+    final newGemLikes =
+        listOrEmpty(j['gemLikes'], 'gemLikes').map((e) => '$e').toSet();
+    final newGemComments = <String, List<String>>{
+      for (final e in mapOrEmpty(j['gemComments'], 'gemComments').entries)
+        '${e.key}':
+            listOrEmpty(e.value, 'gemComments').map((c) => '$c').toList(),
+    };
+    final newMushafPage =
+        (intOrNull(j['mushafPage']) ?? mushafPage).clamp(1, 604);
+    final newMushafTajweed =
+        j['mushafTajweed'] is bool ? j['mushafTajweed'] as bool : mushafTajweed;
+    final newMushafDarkPage = j['mushafDarkPage'] is bool
+        ? j['mushafDarkPage'] as bool
+        : mushafDarkPage;
+    final newReadPages = validInts(j['readPages'], 'readPages', 1, 604).toSet();
+    final settings = mapOrEmpty(j['settings'], 'settings');
+    String knownId(Object? v, List<List<String>> known, String fallback) =>
+        v is String && known.any((k) => k[0] == v) ? v : fallback;
+    final newTranslation =
+        knownId(settings['translation'], kTranslations, translation);
+    final newReciter = knownId(settings['reciter'], kReciters, reciter);
+    final rawFont = settings['fontSize'];
+    final newFontSize =
+        (rawFont is num ? rawFont.toDouble() : fontSize).clamp(22.0, 44.0);
+    final newDarkTheme = settings['darkTheme'] is bool
+        ? settings['darkTheme'] as bool
+        : darkTheme;
+    final newShowTranslit = settings['showTranslit'] is bool
+        ? settings['showTranslit'] as bool
+        : showTranslit;
+    final rawReminder = settings['reminderTime'];
+    final newReminderTime = rawReminder is String &&
+            RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(rawReminder)
+        ? rawReminder
+        : reminderTime;
+    final newRemindersEnabled = settings['remindersEnabled'] is bool
+        ? settings['remindersEnabled'] as bool
+        : remindersEnabled;
+    final newLastBackupAt = j['lastBackupAt'] is String
+        ? j['lastBackupAt'] as String
+        : lastBackupAt;
+    final newBackupReminderDismissedAt =
+        j['backupReminderDismissedAt'] is String
+            ? j['backupReminderDismissedAt'] as String
+            : backupReminderDismissedAt;
+
+    // Whole payload validated: swap in one go.
+    onboarded = newOnboarded;
+    goal = newGoal;
+    byDate = newByDate;
+    readAyahs = newReadAyahs;
+    bookmarks = newBookmarks;
+    bookmarkCollections = newCollections;
+    notes = newNotes;
+    lastRead = newLastRead;
+    circle = newCircle;
+    freezesAvailable = newFreezes;
+    frozenDates = newFrozenDates;
+    pausedUntil = newPausedUntil;
+    challenges = newChallenges;
+    gemLikes = newGemLikes;
+    gemComments = newGemComments;
+    mushafPage = newMushafPage;
+    mushafTajweed = newMushafTajweed;
+    mushafDarkPage = newMushafDarkPage;
+    readPages = newReadPages;
+    translation = newTranslation;
+    reciter = newReciter;
+    fontSize = newFontSize;
+    darkTheme = newDarkTheme;
+    showTranslit = newShowTranslit;
+    reminderTime = newReminderTime;
+    remindersEnabled = newRemindersEnabled;
+    lastBackupAt = newLastBackupAt;
+    backupReminderDismissedAt = newBackupReminderDismissedAt;
     if (notify) _changed();
   }
 
@@ -495,11 +677,12 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Record normal-reading progress in one save: ayahs the reader has
-  /// scrolled past (or listened to) count as read, and [ayah] becomes
-  /// the position Continue resumes from. Called on scroll (debounced),
-  /// when the app is backgrounded, and when the reader is closed, so
-  /// leaving mid-surah never loses the place. Free reading never
-  /// calls this.
+  /// advanced past (or listened to) count as read, and [ayah] becomes
+  /// the position Continue resumes from — but only if it is ahead of
+  /// the saved place. Opening an earlier surah/ayah in regular mode
+  /// and leaving never moves the saved place backwards. Called when
+  /// the reader advances, when the app is backgrounded, and when the
+  /// reader is closed. Free reading never calls this.
   void recordReadingProgress({
     required int surah,
     required int ayah,
@@ -524,11 +707,18 @@ class AppStore extends ChangeNotifier {
         newPages.add(a.page);
       }
     }
-    final moved = lastRead?['surah'] != surah ||
-        lastRead?['ayah'] != ayah ||
-        lastRead?['name'] != name;
+    // The saved place only ever moves forward from regular reading:
+    // opening an earlier surah/ayah (list, search, bookmark, daily
+    // verse) and leaving must not rewind Continue. Explicit actions
+    // (starting point, free-reading "Continue from here") are the
+    // only backward moves; they use setStartingPoint/setLastRead.
+    final candidate = globalAyahOrNull(surah, ayah);
+    final saved = lastReadGlobalOf(lastRead);
+    final moved = candidate != null && (saved == null || candidate > saved);
     if (added == 0 && !moved && !totalChanged) return;
-    lastRead = {'surah': surah, 'ayah': ayah, 'name': name};
+    if (moved) {
+      lastRead = {'surah': surah, 'ayah': ayah, 'name': name};
+    }
     if (added > 0) {
       activityListener?.call(
         ayahsDelta: added,

@@ -58,10 +58,25 @@ Future<bool> showRestoreDialog(
   );
   if (mode == null) return false;
   await store.saveSafetySnapshot();
-  final payload = mode == RestoreMode.replace
-      ? backup.payload
-      : mergePayloads(store.exportJson(), backup.payload);
-  store.importJson(payload);
+  try {
+    final payload = mode == RestoreMode.replace
+        ? backup.payload
+        : mergePayloads(store.exportJson(), backup.payload);
+    // Atomic: a malformed payload throws before anything changes.
+    store.importJson(payload);
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'That backup could not be restored. '
+            'Your current data was not changed.',
+          ),
+        ),
+      );
+    }
+    return false;
+  }
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

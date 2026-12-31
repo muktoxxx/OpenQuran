@@ -13,8 +13,9 @@ class FakeApi extends QuranApi {
   @override
   Future<({SurahMeta meta, List<Ayah> ayahs})> fetchSurah(
     int number,
-    String translation,
-  ) async {
+    String translation, {
+    bool includeTranslit = true,
+  }) async {
     const meta = SurahMeta(
       number: 26,
       name: 'الشعراء',
@@ -39,6 +40,14 @@ class FakeApi extends QuranApi {
       ],
     );
   }
+
+  @override
+  Future<({SurahMeta meta, List<Ayah> ayahs})?> refreshSurah(
+    int number,
+    String translation, {
+    bool includeTranslit = true,
+  }) async =>
+      null;
 }
 
 void main() {

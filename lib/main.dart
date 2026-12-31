@@ -254,7 +254,7 @@ class _AppShellState extends State<AppShell> {
         goToRead: () => setState(() => _index = 1),
       ),
       ReadScreen(store: store, api: api),
-      MushafScreen(store: store),
+      MushafScreen(store: store, active: _index == 2),
       ExploreScreen(store: store, api: api),
       CircleScreen(store: store),
       SearchScreen(store: store, api: api),

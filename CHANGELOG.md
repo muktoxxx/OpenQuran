@@ -2,6 +2,14 @@
 
 All notable changes to OpenQuran Habit.
 
+## [1.0.17] — 2027-01-01 · Bolder Arabic font
+
+- Arabic text now uses the DigitalKhatt IndoPak font — bolder
+  Indo-Pak letterforms that are easier to read. Scheherazade New
+  stays bundled as a fallback for the small Uthmani marks the new
+  font does not include, so every mark still shows. The Quran text
+  itself is unchanged, ayah for ayah.
+
 ## [1.0.16] — 2026-12-29 · Data-integrity fixes
 
 - Continue never moves backwards: opening an earlier surah, search

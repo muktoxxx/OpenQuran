@@ -452,6 +452,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 textDirection: TextDirection.rtl,
                 style: TextStyle(
                     fontFamily: OqFonts.arabic,
+                    fontFamilyFallback: OqFonts.arabicFallback,
                     fontSize: store.fontSize * 1.3,
                     height: 1.9),
               ),

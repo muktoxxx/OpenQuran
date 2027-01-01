@@ -206,7 +206,9 @@ class DuaEntryCard extends StatelessWidget {
                 dua.arabic,
                 textDirection: TextDirection.rtl,
                 style: const TextStyle(
-                    fontFamily: OqFonts.arabic, fontSize: 30, height: 1.9),
+                    fontFamily: OqFonts.arabic,
+                    fontFamilyFallback: OqFonts.arabicFallback,
+                    fontSize: 30, height: 1.9),
               ),
               const SizedBox(height: 6),
               Text(
@@ -315,6 +317,7 @@ class DuaScreen extends StatelessWidget {
                         textDirection: TextDirection.rtl,
                         style: const TextStyle(
                             fontFamily: OqFonts.arabic,
+                            fontFamilyFallback: OqFonts.arabicFallback,
                             fontSize: 27,
                             height: 1.9),
                       ),

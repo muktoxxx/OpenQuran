@@ -238,7 +238,9 @@ class _ReadScreenState extends State<ReadScreen> {
                           Text(
                             s.name,
                             style: const TextStyle(
-                                fontFamily: OqFonts.arabic, fontSize: 20),
+                                fontFamily: OqFonts.arabic,
+                                fontFamilyFallback: OqFonts.arabicFallback,
+                                fontSize: 20),
                           ),
                           IconButton(
                             tooltip: widget.store.isSurahBookmarked(s.number)
@@ -1024,7 +1026,7 @@ class _PillButton extends StatelessWidget {
 }
 
 /// One ayah card: white card with large readable Arabic (bundled
-/// Scheherazade New), transliteration and translation below it.
+/// DigitalKhatt IndoPak, Scheherazade New fallback), transliteration and translation below it.
 class _AyahPage extends StatelessWidget {
   const _AyahPage({
     required this.ayah,
@@ -1154,6 +1156,7 @@ class _AyahPage extends StatelessWidget {
                     textDirection: TextDirection.rtl,
                     style: TextStyle(
                       fontFamily: OqFonts.arabic,
+                      fontFamilyFallback: OqFonts.arabicFallback,
                       fontSize: (store.fontSize * 1.45).clamp(38, 64),
                       height: 1.9,
                       color: const Color(0xFF14101F),

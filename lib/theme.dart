@@ -101,12 +101,18 @@ abstract final class OqGradients {
 
 /// Spacing scale (4pt base). Screens use these steps instead of
 /// arbitrary paddings so rhythm is consistent phone to tablet.
-/// Bundled Arabic font: Scheherazade New (SIL OFL 1.1, licence in
-/// assets/fonts/OFL.txt), designed for Quran text with clear,
-/// separated diacritics. The system Arabic font rendered the Uthmani
-/// text hard to read, so every Arabic surface uses this family.
+/// Bundled Arabic fonts (both SIL OFL 1.1, licences in
+/// assets/fonts/): DigitalKhatt IndoPak (Amine Anane / Tarteel) is
+/// the primary Arabic family — bold Indo-Pak letterforms. It lacks
+/// eight small Uthmani marks (U+06D7, U+06E0, U+06E3, U+06E5,
+/// U+06E7, U+06EA, U+06EB, U+06EC), so Scheherazade New stays
+/// bundled as the fallback family for those marks only. Every
+/// Arabic surface must set both [arabic] and [arabicFallback] so
+/// no mark is dropped or rendered as tofu. Font only: the ayah
+/// text itself is unchanged (see VERIFICATION.md).
 abstract final class OqFonts {
-  static const arabic = 'ScheherazadeNew';
+  static const arabic = 'DigitalKhattIndoPak';
+  static const arabicFallback = <String>['ScheherazadeNew'];
 }
 
 abstract final class OqSpace {

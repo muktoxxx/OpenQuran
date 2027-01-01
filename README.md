@@ -101,6 +101,13 @@ adding the features identified in the clean-room parity analysis
   check them before redistributing commercially. The Arabic Quran text
   itself is not copyrighted, but typesetting, fonts, translations and
   scans can be.
+- Arabic fonts: **DigitalKhatt IndoPak** (Copyright 2024 Amine Anane /
+  Tarteel Inc., SIL Open Font License 1.1,
+  `assets/fonts/DigitalKhatt-OFL.txt`) is the primary Arabic font;
+  **Scheherazade New** (SIL Global, SIL OFL 1.1,
+  `assets/fonts/OFL.txt`) remains bundled as fallback for the small
+  Uthmani marks DigitalKhatt IndoPak does not include. Font change
+  only — the ayah text is unchanged.
 - Code in this repository: MIT (see `LICENSE`).
 
 ## Run it
